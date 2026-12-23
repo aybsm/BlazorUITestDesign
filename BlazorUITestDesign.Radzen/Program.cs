@@ -11,6 +11,7 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 builder.Services.AddScoped(sp => new HttpClient());
 builder.Services.AddScoped<DummyJsonClient>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<ShippingFlowService>();
 builder.Services.AddRadzenComponents();
 // Keeps the picked theme across visits; index.html reads the same cookie name to preload the theme's CSS.
 builder.Services.AddRadzenCookieThemeService(options =>

@@ -1,0 +1,72 @@
+@page "/shipping-flow"
+@inject ShippingFlowService Shipping
+
+<PageTitle>Shipping flow</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Shipping flow: category &rarr; state &rarr; city</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-3">
+    Units shipped (product quantity in all carts) from product category to the buyer's state and city.
+    The diagram places nodes by their position in the flow: categories on the left, states in the middle, cities on the right.
+    Top @ShippingFlowService.TopCategories categories, top @ShippingFlowService.TopStates states and
+    top @ShippingFlowService.TopCitiesPerState cities per state are shown; the rest is grouped.
+</RadzenText>
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false">Load failed: @error</RadzenAlert>
+}
+else if (data is null)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+}
+else
+{
+    var look = SankeyLook.Gradients(data.Flows, "ship-grad");
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-4">
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-2">
+            @data.TotalUnits.ToString("N0") units &middot; @data.Lines.ToString("N0") cart lines &middot; @data.Carts carts &middot;
+            @data.States states, @data.Cities cities (United States) &middot; loaded in @data.Milliseconds ms
+        </RadzenText>
+        <svg width="0" height="0" style="position: absolute;" aria-hidden="true">
+            <defs>
+                @foreach (var g in look.Gradients)
+                {
+                    <linearGradient id="@g.Id" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" style="stop-color: @g.From" />
+                        <stop offset="100%" style="stop-color: @g.To" />
+                    </linearGradient>
+                }
+            </defs>
+        </svg>
+        <RadzenSankeyDiagram TItem="SankeyFlow" Data="@data.Flows" SourceProperty="Source" TargetProperty="Target" ValueProperty="Value"
+                             LinkFills="@look.LinkFills" ValueFormatter="@(v => v.ToString("N0"))" ValueText="Units"
+                             Style="height: 600px; width: 100%;" />
+    </RadzenCard>
+
+    <RadzenCard Variant="Variant.Outlined">
+        <RadzenText TextStyle="TextStyle.H6">Units by state and city</RadzenText>
+        <RadzenDataGrid TItem="ShippingRow" Data="@data.Rows" Density="Density.Compact" AllowSorting="true" class="row-hover">
+            <Columns>
+                <RadzenDataGridColumn TItem="ShippingRow" Property="State" Title="State" />
+                <RadzenDataGridColumn TItem="ShippingRow" Property="City" Title="City" />
+                <RadzenDataGridColumn TItem="ShippingRow" Property="Units" Title="Units" Width="120px" TextAlign="TextAlign.Right">
+                    <FooterTemplate><b>@data.TotalUnits.ToString("N0")</b></FooterTemplate>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="ShippingRow" Title="Share" Width="120px" TextAlign="TextAlign.Right" Sortable="false">
+                    <Template Context="r">@((100.0 * r.Units / data.TotalUnits).ToString("0.0"))%</Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    </RadzenCard>
+}
+
+@code {
+    private ShippingFlowResult? data;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { data = await Shipping.LoadAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}

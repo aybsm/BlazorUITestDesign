@@ -1,0 +1,75 @@
+@page "/shipping-flow"
+@inject ShippingFlowService Shipping
+
+<PageTitle>Shipping flow</PageTitle>
+
+<MudText Typo="Typo.h5" GutterBottom="true">Shipping flow: category &rarr; state &rarr; city</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    Units shipped (product quantity in all carts) from product category to the buyer's state and city.
+    The diagram places nodes by their position in the flow: categories on the left, states in the middle, cities on the right.
+    Top @ShippingFlowService.TopCategories categories, top @ShippingFlowService.TopStates states and
+    top @ShippingFlowService.TopCitiesPerState cities per state are shown; the rest is grouped.
+</MudText>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error">Load failed: @error</MudAlert>
+}
+else if (data is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudText Typo="Typo.caption">
+            @data.TotalUnits.ToString("N0") units &middot; @data.Lines.ToString("N0") cart lines &middot; @data.Carts carts &middot;
+            @data.States states, @data.Cities cities (United States) &middot; loaded in @data.Milliseconds ms
+        </MudText>
+        <MudChart T="double" ChartType="ChartType.Sankey" ChartSeries="@series" ChartOptions="@options" Height="600px" Width="100%" />
+    </MudPaper>
+
+    <MudPaper Outlined="true" Class="pa-4">
+        <MudText Typo="Typo.h6">Units by state and city</MudText>
+        <MudDataGrid T="ShippingRow" Items="@data.Rows" Dense="true" Hover="true" Elevation="0" SortMode="SortMode.Single" Class="compact-grid">
+            <Columns>
+                <PropertyColumn Property="x => x.State" Title="State" />
+                <PropertyColumn Property="x => x.City" Title="City" />
+                <PropertyColumn Property="x => x.Units" Title="Units" HeaderStyle="width: 120px;"
+                                AggregateDefinition="@(new AggregateDefinition<ShippingRow> { Type = AggregateType.Sum, DisplayFormat = "{value}", NumberFormat = "N0" })" />
+                <TemplateColumn Title="Share" Sortable="false" HeaderStyle="width: 120px;">
+                    <CellTemplate>@((100.0 * context.Item.Units / data.TotalUnits).ToString("0.0"))%</CellTemplate>
+                </TemplateColumn>
+            </Columns>
+        </MudDataGrid>
+    </MudPaper>
+}
+
+@code {
+    private ShippingFlowResult? data;
+    private string? error;
+    private List<ChartSeries<double>> series = new();
+
+    // Same options as the dashboard Sankey; units are whole numbers, so node values print cleanly.
+    private readonly SankeyChartOptions options = new()
+    {
+        ShowNodeValues = true, OrderNodesByValue = true, HighlightOnHover = true, MinVerticalSpacing = 16, LabelFontSize = "0.7rem", LabelPadding = 3,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            data = await Shipping.LoadAsync();
+            series = new()
+            {
+                new ChartSeries<double>
+                {
+                    Name = "Units",
+                    Data = data.Flows.Select(f => new global::MudBlazor.Charts.SankeyEdge<double>(f.Source, f.Target, f.Value)).ToList(),
+                }
+            };
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}
