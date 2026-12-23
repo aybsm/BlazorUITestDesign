@@ -14,8 +14,9 @@
     <script>
         (function () {
             var m = document.cookie.match(/(?:^|;\s*)rz-theme=([^;]+)/);
-            var t = m ? decodeURIComponent(m[1]) : 'default';
-            if (!/^[a-z-]+$/.test(t)) t = 'default'; // only plain theme names end up in the URL
+            // Standard is the app's default theme for a first visit (no cookie yet).
+            var t = m ? decodeURIComponent(m[1]) : 'standard';
+            if (!/^[a-z-]+$/.test(t)) t = 'standard'; // only plain theme names end up in the URL
             window.rzInitialTheme = t;
             // The cookie only holds the theme name, so the high-contrast (WCAG) choice is kept in localStorage.
             var w = false;
@@ -25,7 +26,7 @@
             document.write('<link id="rz-theme-preload" rel="stylesheet" href="' + css + '-base.css?v=13.8.1.0" />');
             if (w) document.write('<link id="rz-wcag-preload" rel="stylesheet" href="' + css + '-wcag.css?v=13.8.1.0" />');
         })();
-        window.rzGetInitialTheme = function () { return window.rzInitialTheme || 'default'; };
+        window.rzGetInitialTheme = function () { return window.rzInitialTheme || 'standard'; };
         window.rzGetInitialWcag = function () { return !!window.rzInitialWcag; };
         window.rzSaveWcag = function (on) { try { localStorage.setItem('rz-wcag', on ? '1' : '0'); } catch (e) { } };
         window.rzRemoveThemePreload = function () {
