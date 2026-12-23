@@ -21,16 +21,27 @@ html, body { margin: 0; height: 100%; }
 .rz-sidebar .rz-navigation-item-text { transition: opacity 0.15s; }
 .rz-sidebar.menu-mini .rz-navigation-item-text { opacity: 0; }
 
-/* Icons inside grid cells and headers (Products page). */
-.cell-icon, .hdr-icon { display: inline-flex; align-items: center; gap: 0.3rem; }
+/* Icons inside grid cells and headers (Products pages). vertical-align keeps the icon cells level with plain text cells. */
+.cell-icon, .hdr-icon { display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: middle; }
 .hdr-icon .rzi { font-size: 1rem; }
+/* Compact grids (filter & group page): smaller icons so the row keeps its compact height. */
+.rz-density-compact .cell-icon .rzi { font-size: 1rem; line-height: 1; }
+/* Icon on the left edge of the cell, number on the right (filter & group page: Rating, Stock). */
+.cell-split { display: flex; justify-content: space-between; width: 100%; }
+/* Row hover without making the grid selectable: Radzen's own hover only applies to .rz-selectable grids.
+   Same theme colours; selector out-ranks the theme's td rules (theme CSS loads after app.css). */
+.row-hover.rz-data-grid .rz-grid-table tbody tr.rz-data-row:hover > td { background-color: var(--rz-grid-hover-background-color); }
+.row-hover.rz-data-grid .rz-grid-table tbody tr.rz-data-row:hover .rz-cell-data { color: var(--rz-grid-hover-color); }
 .cell-ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grid-rating { padding: 0; }
 .grid-rating .rzi { font-size: 1rem; }
 
 /* Recipes card view. */
-.recipe-card { width: 250px; cursor: pointer; transition: box-shadow 0.15s; }
-.recipe-card:hover { box-shadow: var(--rz-shadow-4); }
+/* Hover on the recipe cards. The selectors are deliberately more specific than Radzen's own
+   .rz-card.rz-variant-filled rule: <RadzenTheme> loads its stylesheet after app.css, so an equally
+   specific rule here loses (that is why a plain .recipe-card:hover did nothing). */
+.recipe-list .recipe-card.rz-card { width: 250px; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; }
+.recipe-list .recipe-card.rz-card:hover { box-shadow: var(--rz-shadow-6); transform: translateY(-2px); }
 .recipe-img { width: 100%; height: 150px; object-fit: cover; border-radius: 4px; }
 .recipe-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.85rem; }

@@ -54,15 +54,15 @@
         <RadzenDataGridColumn TItem="Product" Property="Stock" Title="Stock" Width="95px" TextAlign="TextAlign.Right">
             <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="inventory_2" />Stock</span></HeaderTemplate>
             <Template Context="p">
-                <span class="cell-icon stock-@p.StockLevel.ToString().ToLowerInvariant()" title="@p.StockTooltip">
-                    <RadzenIcon Icon="@StockIcon(p.StockLevel)" IconColor="@StockColor(p.StockLevel)" />@p.Stock
+                <span class="cell-icon @ProductLook.StockClass(p.StockLevel)" title="@p.StockTooltip">
+                    <RadzenIcon Icon="@ProductLook.StockIcon(p.StockLevel)" IconColor="@ProductLook.StockColor(p.StockLevel)" />@p.Stock
                 </span>
             </Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn TItem="Product" Property="MinimumOrderQuantity" Title="Min order" Width="110px" TextAlign="TextAlign.Right" />
         <RadzenDataGridColumn TItem="Product" Property="AvailabilityStatus" Title="Status" Width="125px">
             <Template Context="p">
-                <span class="cell-icon"><RadzenIcon Icon="circle" IconColor="@StatusColor(p.AvailabilityStatus)" Style="font-size: 0.8rem;" />@p.AvailabilityStatus</span>
+                <span class="cell-icon"><RadzenIcon Icon="circle" IconColor="@ProductLook.StatusColor(p.AvailabilityStatus)" Style="font-size: 0.8rem;" />@p.AvailabilityStatus</span>
             </Template>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn TItem="Product" Title="Actions" Width="96px" Sortable="false" Pickable="false" TextAlign="TextAlign.Center"
@@ -88,29 +88,6 @@
     {
         categories = await Api.GetCategoriesAsync();
     }
-
-    // Stock compared with the minimum order (rule lives in Product.StockLevel, shared with the MudBlazor app).
-    private static string StockIcon(StockLevel level) => level switch
-    {
-        StockLevel.Short => "block",
-        StockLevel.Tight => "warning",
-        _ => "check_circle",
-    };
-
-    private static string StockColor(StockLevel level) => level switch
-    {
-        StockLevel.Short => Colors.Danger,
-        StockLevel.Tight => Colors.Warning,
-        _ => Colors.Success,
-    };
-
-    private static string StatusColor(string? status) => status switch
-    {
-        "In Stock" => Colors.Success,
-        "Low Stock" => Colors.Warning,
-        "Out of Stock" => Colors.Danger,
-        _ => Colors.Base500,
-    };
 
     private async Task LoadData(LoadDataArgs args)
     {

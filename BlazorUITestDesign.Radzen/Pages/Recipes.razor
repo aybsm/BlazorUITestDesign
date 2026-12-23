@@ -44,7 +44,9 @@
 
 @if (view == "cards")
 {
-    <RadzenDataList TItem="Recipe" Data="@Filtered" WrapItems="true" AllowPaging="true" PageSize="12" ShowPagingSummary="true" IsLoading="@loading">
+    @* recipe-list: scopes the card hover rule in app.css (it must out-rank Radzen's own card CSS). *@
+    <RadzenDataList TItem="Recipe" Data="@Filtered" WrapItems="true" AllowPaging="true" PageSize="12" ShowPagingSummary="true" IsLoading="@loading"
+                    class="recipe-list">
         <Template Context="r">
             <RadzenCard class="recipe-card" @onclick="@(() => Open(r))" title="Open recipe">
                 <RadzenImage Path="@r.Image" class="recipe-img" AlternateText="@r.Name" />

@@ -1,6 +1,7 @@
 @page "/products-inline"
 @inject DummyJsonClient Api
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 
 <PageTitle>Products (inline edit)</PageTitle>
 
@@ -23,8 +24,11 @@
              CommittedItemChanges="OnCommitted" Dense="true" Hover="true" Elevation="1" Height="640px" FixedHeader="true" RowsPerPage="10">
     <Columns>
         <PropertyColumn Property="x => x.Id" Title="Id" Editable="false" />
+        @* Icons only in display mode (CellTemplate): a row in edit mode shows plain inputs. *@
         <PropertyColumn Property="x => x.Title" Title="Title" />
         <PropertyColumn Property="x => x.Category" Title="Category">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Small" />Category</span></HeaderTemplate>
+            <CellTemplate><MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="ma-0">@context.Item.Category</MudChip></CellTemplate>
             <EditTemplate>
                 <MudSelect T="string" @bind-Value="context.Item.Category" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense">
                     @foreach (var c in categories)
@@ -34,11 +38,21 @@
                 </MudSelect>
             </EditTemplate>
         </PropertyColumn>
-        <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" />
-        <PropertyColumn Property="x => x.Stock" Title="Stock" />
-        <TemplateColumn Title="Actions" Hidden="@(mode != DataGridEditMode.Inline)" Sortable="false">
+        <PropertyColumn Property="x => x.Price" Title="Price" Format="N2">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" />Price</span></HeaderTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Stock" Title="Stock">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" />Stock</span></HeaderTemplate>
+            <CellTemplate>
+                <span class="cell-icon @ProductLook.StockClass(context.Item.StockLevel)" title="@context.Item.StockTooltip">
+                    <MudIcon Icon="@ProductLook.StockIcon(context.Item.StockLevel)" Size="Size.Small" Color="@ProductLook.StockColor(context.Item.StockLevel)" />@context.Item.Stock
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="Actions" Hidden="@(mode != DataGridEditMode.Inline)" Sortable="false" CellStyle="white-space: nowrap;">
             <CellTemplate>
                 <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit" title="Edit" OnClick="@context.Actions.StartEditingItemAsync" />
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" title="Delete" OnClick="@(() => DeleteRow(context.Item))" />
             </CellTemplate>
             <EditTemplate>
                 <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Check" Color="Color.Success" title="Save" OnClick="@context.Actions.CommitEditingItemAsync" />
@@ -63,6 +77,25 @@
         items = page.Items.ToList();
         categories = await Api.GetCategoriesAsync();
         status = $"{items.Count} products loaded";
+    }
+
+    // dummyjson only pretends to delete, so the row is also taken out of the local list.
+    private async Task DeleteRow(Product p)
+    {
+        var yes = await DialogService.ShowMessageBoxAsync("Confirm delete", $"Delete \"{p.Title}\"?", yesText: "Delete", cancelText: "Cancel");
+        if (yes != true) return;
+
+        try
+        {
+            await Api.DeleteAsync(p.Id);
+            items.Remove(p);
+            status = $"Deleted #{p.Id} (simulated)";
+            Snackbar.Add($"Deleted (simulated) #{p.Id} {p.Title}", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Delete failed: " + ex.Message, Severity.Error);
+        }
     }
 
     private async Task<DataGridEditFormAction> OnCommitted(Product p)

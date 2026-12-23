@@ -57,15 +57,15 @@
         <PropertyColumn Property="x => x.Stock" Title="Stock" HeaderStyle="width: 90px;">
             <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" />Stock</span></HeaderTemplate>
             <CellTemplate>
-                <span class="cell-icon stock-@context.Item.StockLevel.ToString().ToLowerInvariant()" title="@context.Item.StockTooltip">
-                    <MudIcon Icon="@StockIcon(context.Item.StockLevel)" Size="Size.Small" Color="@StockColor(context.Item.StockLevel)" />@context.Item.Stock
+                <span class="cell-icon @ProductLook.StockClass(context.Item.StockLevel)" title="@context.Item.StockTooltip">
+                    <MudIcon Icon="@ProductLook.StockIcon(context.Item.StockLevel)" Size="Size.Small" Color="@ProductLook.StockColor(context.Item.StockLevel)" />@context.Item.Stock
                 </span>
             </CellTemplate>
         </PropertyColumn>
         <PropertyColumn Property="x => x.MinimumOrderQuantity" Title="Min order" HeaderStyle="width: 90px;" />
         <PropertyColumn Property="x => x.AvailabilityStatus" Title="Status" HeaderStyle="width: 120px;">
             <CellTemplate>
-                <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Circle" Color="@StatusColor(context.Item.AvailabilityStatus)" Style="font-size: 0.8rem;" />@context.Item.AvailabilityStatus</span>
+                <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ProductLook.StatusColor(context.Item.AvailabilityStatus)" Style="font-size: 0.8rem;" />@context.Item.AvailabilityStatus</span>
             </CellTemplate>
         </PropertyColumn>
         <TemplateColumn Title="Actions" Sortable="false" Hideable="false" StickyRight="true"
@@ -92,29 +92,6 @@
     {
         categories = await Api.GetCategoriesAsync();
     }
-
-    // Stock compared with the minimum order (rule lives in Product.StockLevel, shared with the Radzen app).
-    private static string StockIcon(StockLevel level) => level switch
-    {
-        StockLevel.Short => Icons.Material.Filled.Block,
-        StockLevel.Tight => Icons.Material.Filled.Warning,
-        _ => Icons.Material.Filled.CheckCircle,
-    };
-
-    private static Color StockColor(StockLevel level) => level switch
-    {
-        StockLevel.Short => Color.Error,
-        StockLevel.Tight => Color.Warning,
-        _ => Color.Success,
-    };
-
-    private static Color StatusColor(string? status) => status switch
-    {
-        "In Stock" => Color.Success,
-        "Low Stock" => Color.Warning,
-        "Out of Stock" => Color.Error,
-        _ => Color.Default,
-    };
 
     private async Task<GridData<Product>> LoadServerData(GridState<Product> state, CancellationToken ct)
     {

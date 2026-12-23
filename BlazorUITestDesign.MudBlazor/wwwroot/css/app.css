@@ -15,15 +15,18 @@ html, body { margin: 0; height: 100%; }
 }
 
 /* Icons inside grid cells and headers (Products page). */
-.cell-icon { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+/* vertical-align keeps icon cells and icon headers level with plain text ones. */
+.cell-icon { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; vertical-align: middle; }
 .mud-table-head th { white-space: nowrap; }
+/* Icon on the left edge of the cell, number on the right (filter & group page: Rating, Stock). */
+.cell-split { display: flex; justify-content: space-between; width: 100%; }
 /* Tighter cells for wide grids (Products page), closer to Radzen's spacing. */
 .compact-grid.mud-table .mud-table-row .mud-table-cell,
 .compact-grid.mud-table .mud-table-head .mud-table-cell { padding: 4px 8px; }
 
 /* Recipes card view. */
-.recipe-card { cursor: pointer; height: 100%; transition: box-shadow 0.15s; }
-.recipe-card:hover { box-shadow: var(--mud-elevation-8); }
+.recipe-card { cursor: pointer; height: 100%; transition: box-shadow 0.15s, transform 0.15s; }
+.recipe-card:hover { box-shadow: var(--mud-elevation-8); transform: translateY(-2px); }
 .recipe-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.85rem; margin-top: 0.25rem; }
 .recipe-dialog ul, .recipe-dialog ol { margin-top: 0.25rem; padding-left: 1.25rem; }

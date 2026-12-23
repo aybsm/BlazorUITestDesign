@@ -36,24 +36,54 @@ else
                  Filterable="true" FilterMode="@filterMode" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
                  Groupable="true" GroupExpanded="true" ShowColumnOptions="true" ShowMenuIcon="true" DragDropColumnReordering="true"
                  ColumnResizeMode="ResizeMode.Column" SortMode="SortMode.Multiple" Dense="true" Hover="true" Elevation="1"
-                 Height="680px" FixedHeader="true" FixedFooter="true" RowsPerPage="15">
+                 Height="680px" FixedHeader="true" FixedFooter="true" RowsPerPage="15" Class="compact-grid">
+        @* Compact layout: Title is one line cut with "..." (full name in the tooltip); Rating shows one star + the number. *@
         <Columns>
             <PropertyColumn Property="x => x.Id" Title="Id" Groupable="false" />
             <PropertyColumn Property="x => x.Title" Title="Title" Groupable="false"
-                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Count, DisplayFormat = "{value} rows on this page" })" />
+                            CellStyle="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Count, DisplayFormat = "{value} rows on this page" })">
+                <CellTemplate><span title="@context.Item.Title">@context.Item.Title</span></CellTemplate>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.Category" Title="Category" @bind-Grouping="groupCategory" GroupByOrder="0">
-                <GroupTemplate><b>Category: @context.Grouping.Key</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></GroupTemplate>
+                <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Small" />Category</span></HeaderTemplate>
+                <GroupTemplate>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Category" Size="Size.Small" />
+                        <b>Category: @context.Grouping.Key</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></span>
+                </GroupTemplate>
             </PropertyColumn>
             <PropertyColumn Property="x => x.Brand" Title="Brand" @bind-Grouping="groupBrand" GroupByOrder="1">
-                <GroupTemplate><b>Brand: @(context.Grouping.Key ?? "(empty)")</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></GroupTemplate>
+                <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Small" />Brand</span></HeaderTemplate>
+                <GroupTemplate>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Small" />
+                        <b>Brand: @(context.Grouping.Key ?? "(empty)")</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></span>
+                </GroupTemplate>
             </PropertyColumn>
-            <PropertyColumn Property="x => x.AvailabilityStatus" Title="Status" />
+            <PropertyColumn Property="x => x.AvailabilityStatus" Title="Status">
+                <CellTemplate>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Circle" Color="@ProductLook.StatusColor(context.Item.AvailabilityStatus)" Style="font-size: 0.8rem;" />@context.Item.AvailabilityStatus</span>
+                </CellTemplate>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" Groupable="false"
-                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })" />
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })">
+                <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" />Price</span></HeaderTemplate>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.Rating" Title="Rating" Format="N2" Groupable="false"
-                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })" />
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })">
+                <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" />Rating</span></HeaderTemplate>
+                <CellTemplate>
+                    <span class="cell-icon cell-split" title="@($"Rating {context.Item.Rating:N2} of 5")"><MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" Color="Color.Warning" />@context.Item.Rating.ToString("N2")</span>
+                </CellTemplate>
+            </PropertyColumn>
             <PropertyColumn Property="x => x.Stock" Title="Stock" Groupable="false"
-                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Sum, DisplayFormat = "sum {value}", NumberFormat = "N0" })" />
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Sum, DisplayFormat = "sum {value}", NumberFormat = "N0" })">
+                <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" />Stock</span></HeaderTemplate>
+                <CellTemplate>
+                    <span class="cell-icon cell-split @ProductLook.StockClass(context.Item.StockLevel)" title="@context.Item.StockTooltip">
+                        <MudIcon Icon="@ProductLook.StockIcon(context.Item.StockLevel)" Size="Size.Small" Color="@ProductLook.StockColor(context.Item.StockLevel)" />@context.Item.Stock
+                    </span>
+                </CellTemplate>
+            </PropertyColumn>
         </Columns>
         <PagerContent>
             <MudDataGridPager T="Product" PageSizeOptions="@(new[] { 15, 30, 60 })" />

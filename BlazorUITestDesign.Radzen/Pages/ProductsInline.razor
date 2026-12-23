@@ -1,6 +1,7 @@
 @page "/products-inline"
 @inject DummyJsonClient Api
 @inject NotificationService NotificationService
+@inject DialogService DialogService
 
 <PageTitle>Products (inline edit)</PageTitle>
 
@@ -26,22 +27,33 @@
                 AllowPaging="true" PageSize="10" AllowSorting="true" Style="height: 640px;">
     <Columns>
         <RadzenDataGridColumn TItem="Product" Property="Id" Title="Id" Width="70px" />
+        @* Icons only in display mode: a row in edit mode shows plain inputs (EditTemplate). *@
         <RadzenDataGridColumn TItem="Product" Property="Title" Title="Title" MinWidth="220px">
+            <Template Context="p"><span class="cell-ellipsis" title="@p.Title">@p.Title</span></Template>
             <EditTemplate Context="p">
                 <RadzenTextBox @bind-Value="p.Title" Style="width: 100%;" />
             </EditTemplate>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn TItem="Product" Property="Category" Title="Category" Width="190px">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="category" />Category</span></HeaderTemplate>
+            <Template Context="p"><RadzenBadge BadgeStyle="BadgeStyle.Info" Shade="Shade.Lighter" Text="@p.Category" /></Template>
             <EditTemplate Context="p">
                 <RadzenDropDown Data="@categories" @bind-Value="p.Category" AllowFiltering="true" Style="width: 100%;" />
             </EditTemplate>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn TItem="Product" Property="Price" Title="Price" Width="130px" TextAlign="TextAlign.Right" FormatString="{0:N2}">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="payments" />Price</span></HeaderTemplate>
             <EditTemplate Context="p">
                 <RadzenNumeric TValue="decimal" @bind-Value="p.Price" Min="0" Format="N2" Style="width: 100%;" />
             </EditTemplate>
         </RadzenDataGridColumn>
         <RadzenDataGridColumn TItem="Product" Property="Stock" Title="Stock" Width="110px" TextAlign="TextAlign.Right">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="inventory_2" />Stock</span></HeaderTemplate>
+            <Template Context="p">
+                <span class="cell-icon @ProductLook.StockClass(p.StockLevel)" title="@p.StockTooltip">
+                    <RadzenIcon Icon="@ProductLook.StockIcon(p.StockLevel)" IconColor="@ProductLook.StockColor(p.StockLevel)" />@p.Stock
+                </span>
+            </Template>
             <EditTemplate Context="p">
                 <RadzenNumeric TValue="int" @bind-Value="p.Stock" Min="0" Style="width: 100%;" />
             </EditTemplate>
@@ -49,6 +61,7 @@
         <RadzenDataGridColumn TItem="Product" Title="Actions" Width="130px" Sortable="false" TextAlign="TextAlign.Center">
             <Template Context="p">
                 <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" title="Edit" Click="@(() => StartEdit(p))" />
+                <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small" title="Delete" Click="@(() => DeleteRow(p))" />
             </Template>
             <EditTemplate Context="p">
                 <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Size="ButtonSize.Small" title="Save" Click="@(() => grid.UpdateRow(p))" />
@@ -111,6 +124,27 @@
         catch (Exception ex)
         {
             NotificationService.Notify(NotificationSeverity.Error, "Save failed", ex.Message);
+        }
+    }
+
+    // dummyjson only pretends to delete, so the row is also taken out of the local list.
+    private async Task DeleteRow(Product p)
+    {
+        var yes = await DialogService.Confirm($"Delete \"{p.Title}\"?", "Confirm delete",
+            new ConfirmOptions { OkButtonText = "Delete", CancelButtonText = "Cancel" });
+        if (yes != true) return;
+
+        try
+        {
+            await Api.DeleteAsync(p.Id);
+            items.Remove(p);
+            status = $"Deleted #{p.Id} (simulated)";
+            NotificationService.Notify(NotificationSeverity.Success, "Deleted (simulated)", $"#{p.Id} {p.Title}");
+            await grid.Reload();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Delete failed", ex.Message);
         }
     }
 

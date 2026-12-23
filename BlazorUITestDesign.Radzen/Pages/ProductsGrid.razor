@@ -40,28 +40,52 @@ else
                     AllowGrouping="true" GroupPanelText="Drag a column header here to group by that column"
                     AllowSorting="true" AllowPaging="true" PageSize="15" PageSizeOptions="@(new[] { 15, 30, 60 })" ShowPagingSummary="true"
                     AllowColumnResize="true" AllowColumnReorder="true" Density="Density.Compact"
-                    Filter="@(_ => UpdateCount())" Group="@(_ => UpdateCount())" Style="height: 680px;">
+                    Filter="@(_ => UpdateCount())" Group="@(_ => UpdateCount())" Style="height: 680px;" class="row-hover">
         <GroupHeaderTemplate>
-            <b>@(context.GroupDescriptor?.GetTitle()): @(context.Data.Key ?? "(empty)")</b>
-            <span style="opacity: .7;"> - @context.Data.Count product(s)</span>
+            <span class="cell-icon">
+                <RadzenIcon Icon="@ProductLook.GroupIcon(context.GroupDescriptor?.Property)" />
+                <b>@(context.GroupDescriptor?.GetTitle()): @(context.Data.Key ?? "(empty)")</b>
+                <span style="opacity: .7;"> - @context.Data.Count product(s)</span>
+            </span>
         </GroupHeaderTemplate>
+        @* Icons keep the old column widths: Rating shows one star + the number (five stars would need ~40px more). *@
         <Columns>
             <RadzenDataGridColumn TItem="Product" Property="Id" Title="Id" Width="80px" Groupable="false" />
             <RadzenDataGridColumn TItem="Product" Property="Title" Title="Title" MinWidth="220px" Groupable="false">
+                <Template Context="p"><span class="cell-ellipsis" title="@p.Title">@p.Title</span></Template>
                 <GroupFooterTemplate><span style="opacity: .7;">group totals</span></GroupFooterTemplate>
                 <FooterTemplate><b>Total (filtered)</b></FooterTemplate>
             </RadzenDataGridColumn>
-            <RadzenDataGridColumn TItem="Product" Property="Category" Title="Category" Width="170px" />
-            <RadzenDataGridColumn TItem="Product" Property="Brand" Title="Brand" Width="150px" />
-            <RadzenDataGridColumn TItem="Product" Property="AvailabilityStatus" Title="Status" Width="130px" />
+            <RadzenDataGridColumn TItem="Product" Property="Category" Title="Category" Width="170px">
+                <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="category" />Category</span></HeaderTemplate>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="Product" Property="Brand" Title="Brand" Width="150px">
+                <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="sell" />Brand</span></HeaderTemplate>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="Product" Property="AvailabilityStatus" Title="Status" Width="130px">
+                <Template Context="p">
+                    <span class="cell-icon"><RadzenIcon Icon="circle" IconColor="@ProductLook.StatusColor(p.AvailabilityStatus)" Style="font-size: 0.8rem;" />@p.AvailabilityStatus</span>
+                </Template>
+            </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="Product" Property="Price" Title="Price" Width="120px" TextAlign="TextAlign.Right" FormatString="{0:N2}" Groupable="false">
+                <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="payments" />Price</span></HeaderTemplate>
                 <GroupFooterTemplate>avg <b>@Avg(context, p => (double)p.Price).ToString("N2")</b></GroupFooterTemplate>
                 <FooterTemplate>avg <b>@(Filtered.Any() ? Filtered.Average(p => (double)p.Price).ToString("N2") : "-")</b></FooterTemplate>
             </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="Product" Property="Rating" Title="Rating" Width="110px" TextAlign="TextAlign.Right" FormatString="{0:N2}" Groupable="false">
+                <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="star" />Rating</span></HeaderTemplate>
+                <Template Context="p">
+                    <span class="cell-icon cell-split" title="@($"Rating {p.Rating:N2} of 5")"><RadzenIcon Icon="star" IconColor="@Colors.Warning" />@p.Rating.ToString("N2")</span>
+                </Template>
                 <GroupFooterTemplate>avg <b>@Avg(context, p => (double)p.Rating).ToString("N2")</b></GroupFooterTemplate>
             </RadzenDataGridColumn>
             <RadzenDataGridColumn TItem="Product" Property="Stock" Title="Stock" Width="110px" TextAlign="TextAlign.Right" Groupable="false">
+                <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="inventory_2" />Stock</span></HeaderTemplate>
+                <Template Context="p">
+                    <span class="cell-icon cell-split @ProductLook.StockClass(p.StockLevel)" title="@p.StockTooltip">
+                        <RadzenIcon Icon="@ProductLook.StockIcon(p.StockLevel)" IconColor="@ProductLook.StockColor(p.StockLevel)" />@p.Stock
+                    </span>
+                </Template>
                 <GroupFooterTemplate>sum <b>@Items(context).Sum(p => p.Stock).ToString("N0")</b></GroupFooterTemplate>
                 <FooterTemplate>sum <b>@Filtered.Sum(p => p.Stock).ToString("N0")</b></FooterTemplate>
             </RadzenDataGridColumn>
