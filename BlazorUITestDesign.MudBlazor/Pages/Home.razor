@@ -102,6 +102,14 @@ else
         </MudItem>
     </MudGrid>
 
+    @* ---------- Sankey: cart spending from buyer gender to product category ---------- *@
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6">Cart spending: buyer gender to product category (after discount, all carts)</MudText>
+        <MudText Typo="Typo.caption">Total @Money(view.SpendingFlowTotal) &middot; top 8 categories, the rest grouped &middot; not affected by the filter above</MudText>
+        <MudChart T="double" ChartType="ChartType.Sankey" ChartSeries="@SankeySeries(view.SpendingFlow)" ChartOptions="@sankeyOptions"
+                  Height="420px" Width="100%" />
+    </MudPaper>
+
     @* ---------- Users + tasks ---------- *@
     <MudGrid Spacing="3" Class="mb-4">
         <MudItem xs="12" md="6" lg="3">
@@ -378,6 +386,22 @@ else
     }
 
     private static string[] Labels(IEnumerable<LabelValue> items) => items.Select(x => x.Label).ToArray();
+
+    // Sankey data = one series whose points are edges (source, target, weight); nodes are derived from the edges.
+    // Weights are whole currency units: MudBlazor prints node sums as raw doubles (e.g. 1682064.0499999998).
+    private static List<ChartSeries<double>> SankeySeries(List<SankeyFlow> flows) => new()
+    {
+        new ChartSeries<double>
+        {
+            Name = "Spending",
+            Data = flows.Select(f => new global::MudBlazor.Charts.SankeyEdge<double>(f.Source, f.Target, Math.Round(f.Value))).ToList(),
+        }
+    };
+
+    private readonly SankeyChartOptions sankeyOptions = new()
+    {
+        ShowNodeValues = true, OrderNodesByValue = true, HighlightOnHover = true, MinVerticalSpacing = 16, LabelFontSize = "0.7rem", LabelPadding = 3,
+    };
 
     private static List<ChartSeries<double>> Series(params (string Name, IEnumerable<double> Values)[] sets) =>
         sets.Select(s => new ChartSeries<double> { Name = s.Name, Data = new ChartData<double>(s.Values.ToArray()) }).ToList();

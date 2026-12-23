@@ -12,6 +12,14 @@ public class CartLite
     [JsonPropertyName("totalProducts")] public int TotalProducts { get; set; }
     [JsonPropertyName("totalQuantity")] public int TotalQuantity { get; set; }
     [JsonPropertyName("userId")] public int UserId { get; set; }
+    [JsonPropertyName("products")] public List<CartLineLite> Products { get; set; } = new();
+}
+
+/// <summary>One product line of a cart (only what the spending Sankey needs).</summary>
+public class CartLineLite
+{
+    [JsonPropertyName("id")] public int Id { get; set; }
+    [JsonPropertyName("discountedTotal")] public decimal DiscountedTotal { get; set; }
 }
 
 public class UserLite
@@ -66,6 +74,9 @@ public record LabelValue(string Label, double Value);
 
 /// <summary>Two values per label (e.g. a stacked or paired series).</summary>
 public record LabelPair(string Label, double First, double Second);
+
+/// <summary>One Sankey link: money flowing from Source to Target. Node names must be unique across both columns.</summary>
+public record SankeyFlow(string Source, string Target, double Value);
 
 public record CategoryStat(string Category, int Count, double AvgPrice, int Stock, double InventoryValue, double AvgRating);
 
@@ -124,6 +135,8 @@ public class DashboardView
     public List<LabelValue> UsersByAge { get; init; } = new();
     public List<LabelValue> UsersByRole { get; init; } = new();
     public List<LabelPair> RecipesByCuisine { get; init; } = new(); // First = Easy, Second = Medium
+    public List<SankeyFlow> SpendingFlow { get; init; } = new();    // buyer gender -> product category, after discount (all carts)
+    public double SpendingFlowTotal { get; init; }
 
     // Tables
     public List<CategoryStat> Categories { get; init; } = new();

@@ -40,7 +40,7 @@ public class DashboardService
 
         // users: select only harmless columns (the API also has fake password/ssn/bank fields; never download them).
         var products = FetchListAsync<Product>($"{b}products?limit=0&select=title,category,price,stock,rating,brand,thumbnail,discountPercentage", "products", ct);
-        var carts = FetchListAsync<CartLite>($"{b}carts?limit=0&select=total,discountedTotal,totalProducts,totalQuantity,userId", "carts", ct);
+        var carts = FetchListAsync<CartLite>($"{b}carts?limit=0&select=total,discountedTotal,totalProducts,totalQuantity,userId,products", "carts", ct);
         var users = FetchListAsync<UserLite>($"{b}users?limit=0&select=firstName,lastName,age,gender,role,image", "users", ct);
         var recipes = FetchListAsync<RecipeLite>($"{b}recipes?limit=0&select=name,cuisine,difficulty,rating,caloriesPerServing,prepTimeMinutes,cookTimeMinutes", "recipes", ct);
         var posts = FetchListAsync<PostLite>($"{b}posts?limit=0&select=title,views,reactions", "posts", ct);
@@ -82,6 +82,36 @@ public class DashboardService
 
     public static IReadOnlyList<string> CategoriesOf(DashboardRaw raw) =>
         raw.Products.Select(p => p.Category).Distinct().OrderBy(c => c).ToList();
+
+    /// <summary>
+    /// Cart spending (line totals after discount, all carts, not filtered) from buyer gender to product category.
+    /// The 8 categories with the most spending keep their name, the rest become "other categories".
+    /// A line whose product or user is unknown goes to "(unknown)" so the total still matches.
+    /// </summary>
+    private static List<SankeyFlow> SpendingFlow(DashboardRaw raw, Dictionary<int, UserLite> usersById)
+    {
+        const int topCategories = 8;
+        var categoryById = raw.Products.ToDictionary(p => p.Id, p => p.Category);
+
+        var lines = raw.Carts
+            .SelectMany(c => c.Products.Select(l => (
+                Gender: usersById.TryGetValue(c.UserId, out var u) && u.Gender.Length > 0 ? char.ToUpperInvariant(u.Gender[0]) + u.Gender[1..] : "(unknown)",
+                Category: categoryById.TryGetValue(l.Id, out var cat) ? cat : "(unknown)",
+                Value: (double)l.DiscountedTotal)))
+            .ToList();
+
+        var keep = lines.GroupBy(l => l.Category)
+            .OrderByDescending(g => g.Sum(l => l.Value))
+            .Take(topCategories)
+            .Select(g => g.Key)
+            .ToHashSet();
+
+        return lines
+            .GroupBy(l => (l.Gender, Category: keep.Contains(l.Category) ? l.Category : "other categories"))
+            .Select(g => new SankeyFlow(g.Key.Gender, g.Key.Category, Math.Round(g.Sum(l => l.Value), 2)))
+            .OrderBy(f => f.Source).ThenByDescending(f => f.Value)
+            .ToList();
+    }
 
     public static DashboardView Compute(DashboardRaw raw, DashboardFilter filter)
     {
@@ -150,6 +180,8 @@ public class DashboardService
             .Take(10)
             .ToList();
 
+        var spendingFlow = SpendingFlow(raw, usersById);
+
         var todoDone = raw.Todos.Count(t => t.Completed);
         var revenue = raw.Carts.Sum(c => (double)c.Total);
         var discounted = raw.Carts.Sum(c => (double)c.DiscountedTotal);
@@ -180,6 +212,8 @@ public class DashboardService
             UsersByAge = ageBands.Select(a => new LabelValue(a.Name, raw.Users.Count(u => u.Age >= a.Min && u.Age <= a.Max))).ToList(),
             UsersByRole = raw.Users.GroupBy(u => u.Role).OrderByDescending(g => g.Count()).Select(g => new LabelValue(g.Key, g.Count())).ToList(),
             RecipesByCuisine = cuisines,
+            SpendingFlow = spendingFlow,
+            SpendingFlowTotal = Math.Round(spendingFlow.Sum(f => f.Value), 2),
 
             Categories = categories,
             LowStock = products.OrderBy(p => p.Stock).ThenBy(p => p.Title).Take(5).ToList(),

@@ -118,6 +118,28 @@ else
         </RadzenColumn>
     </RadzenRow>
 
+    @* ---------- Sankey: cart spending from buyer gender to product category ---------- *@
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-4">
+        <RadzenText TextStyle="TextStyle.H6">Cart spending: buyer gender to product category (after discount, all carts)</RadzenText>
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-2">Total @Money(view.SpendingFlowTotal) &middot; top 8 categories, the rest grouped &middot; not affected by the filter above</RadzenText>
+        @{ var look = SankeyGradients(view.SpendingFlow); }
+        @* Radzen has no gradient option: each link gets its own SVG gradient (source node colour -> target node colour)
+           through LinkFills="url(#...)". Stops use the theme's series variables, so light/dark and theme changes still apply. *@
+        <svg width="0" height="0" style="position: absolute;" aria-hidden="true">
+            <defs>
+                @foreach (var g in look.Gradients)
+                {
+                    <linearGradient id="@g.Id" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" style="stop-color: @g.From" />
+                        <stop offset="100%" style="stop-color: @g.To" />
+                    </linearGradient>
+                }
+            </defs>
+        </svg>
+        <RadzenSankeyDiagram TItem="SankeyFlow" Data="@view.SpendingFlow" SourceProperty="Source" TargetProperty="Target" ValueProperty="Value"
+                             LinkFills="@look.LinkFills" ValueFormatter="@(v => v.ToString("N0"))" Style="height: 420px; width: 100%;" />
+    </RadzenCard>
+
     @* ---------- Users + tasks ---------- *@
     <RadzenRow Gap="1rem" class="rz-mb-4">
         <RadzenColumn Size="12" SizeMD="6" SizeLG="3">
@@ -400,6 +422,21 @@ else
         selectedCategories = Array.Empty<string>();
         minRating = 0;
         Recompute();
+    }
+
+    private sealed record SankeyGradient(string Id, string From, string To);
+    private sealed record SankeyLook(List<string> LinkFills, List<SankeyGradient> Gradients);
+
+    // Radzen numbers Sankey nodes in order of first appearance in the data (source, then target, link by link)
+    // and paints node i with --rz-series-(i+1); links are drawn in data order. A gradient per link follows that.
+    private static SankeyLook SankeyGradients(List<SankeyFlow> flows)
+    {
+        var index = new Dictionary<string, int>();
+        int Node(string name) => index.TryGetValue(name, out var i) ? i : index[name] = index.Count;
+        string Color(int i) => $"var(--rz-series-{i % 24 + 1})";
+
+        var gradients = flows.Select((f, k) => new SankeyGradient($"sankey-grad-{k}", Color(Node(f.Source)), Color(Node(f.Target)))).ToList();
+        return new SankeyLook(gradients.Select(g => $"url(#{g.Id})").ToList(), gradients);
     }
 
     private static string Money(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.00}M" : v >= 10_000 ? $"{v / 1000:0.0}k" : v.ToString("N2");
