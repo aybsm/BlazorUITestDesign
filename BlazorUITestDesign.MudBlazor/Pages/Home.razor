@@ -1,0 +1,386 @@
+﻿@page "/"
+@inject DashboardService Dashboard
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.End" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="3" Class="mb-4">
+    <MudStack Spacing="0">
+        <MudText Typo="Typo.h4">Dashboard</MudText>
+        <MudText Typo="Typo.body2" Style="opacity: .75;">
+            6 dummyjson endpoints loaded in parallel. Product widgets follow the filter; orders, users, recipes, posts and todos always show all rows.
+        </MudText>
+    </MudStack>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+        <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="selectedCategories" @bind-SelectedValues:after="Recompute"
+                   Label="Categories" Placeholder="All categories" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                   MultiSelectionTextFunc="@(v => v.Count == 0 ? "All categories" : v.Count <= 3 ? string.Join(", ", v) : $"{v.Count} categories")"
+                   Style="width: 340px;">
+            @foreach (var c in allCategories)
+            {
+                <MudSelectItem T="string" Value="@c">@c</MudSelectItem>
+            }
+        </MudSelect>
+        <MudStack Spacing="0" Style="width: 170px;">
+            <MudText Typo="Typo.caption">Min rating: <b>@minRating.ToString("0.0")</b></MudText>
+            <MudSlider T="double" @bind-Value="minRating" @bind-Value:after="Recompute" Min="0" Max="5" Step="0.5" />
+        </MudStack>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetFilter">Reset</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" OnClick="@(() => Load(forceRefresh: true))" Disabled="@loading">
+            @(loading ? "Loading..." : "Reload")
+        </MudButton>
+    </MudStack>
+</MudStack>
+
+@if (error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@error</MudAlert>
+}
+
+@if (view is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    <MudText Typo="Typo.body2" Class="mt-2">Loading 6 endpoints...</MudText>
+}
+else
+{
+    @* ---------- KPI row 1: products (filtered) ---------- *@
+    <MudText Typo="Typo.overline">Products @(FilterLabel)</MudText>
+    <MudGrid Spacing="3" Class="mb-3">
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Products" Value="@view.ProductCount.ToString("N0")" Icon="@Icons.Material.Filled.Inventory2" Color="Color.Primary" Note="@($"in {view.Categories.Count} categories")" /></MudItem>
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Units in stock" Value="@view.TotalStock.ToString("N0")" Icon="@Icons.Material.Filled.Warehouse" Color="Color.Info" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><KpiCard Title="Inventory value" Value="@Money(view.InventoryValue)" Icon="@Icons.Material.Filled.Payments" Color="Color.Success" Note="price x stock" /></MudItem>
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Avg rating" Value="@view.AvgRating.ToString("0.00")" Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Note="out of 5" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><KpiCard Title="Low stock" Value="@view.LowStockCount.ToString("N0")" Icon="@Icons.Material.Filled.Error" Color="Color.Error" Note="products with stock below 10" /></MudItem>
+    </MudGrid>
+
+    @* ---------- KPI row 2: orders, users, todos (all rows) ---------- *@
+    <MudText Typo="Typo.overline">Orders, users, tasks (all rows)</MudText>
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Orders" Value="@view.OrderCount.ToString("N0")" Icon="@Icons.Material.Filled.ShoppingCart" Color="Color.Primary" Note="carts" /></MudItem>
+        <MudItem xs="12" sm="6" lg="3"><KpiCard Title="Revenue" Value="@Money(view.Revenue)" Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Success" Note="before discount" /></MudItem>
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Discount given" Value="@Money(view.DiscountGiven)" Icon="@Icons.Material.Filled.Sell" Color="Color.Error" Note="@($"{(view.Revenue == 0 ? 0 : 100 * view.DiscountGiven / view.Revenue):0.0}% of revenue")" /></MudItem>
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Avg order" Value="@Money(view.AvgOrderValue)" Icon="@Icons.Material.Filled.ReceiptLong" Color="Color.Info" Note="after discount" /></MudItem>
+        <MudItem xs="12" sm="6" lg="1"><KpiCard Title="Users" Value="@view.UserCount.ToString("N0")" Icon="@Icons.Material.Filled.Group" Color="Color.Secondary" /></MudItem>
+        <MudItem xs="12" sm="6" lg="2"><KpiCard Title="Tasks done" Value="@($"{view.TodoDonePercent:0.0}%")" Icon="@Icons.Material.Filled.TaskAlt" Color="Color.Success" Note="@($"{view.TodoDone} of {view.TodoTotal} todos")" /></MudItem>
+    </MudGrid>
+
+    @* ---------- Charts: inventory + stock status ---------- *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" lg="8">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Inventory value by category (thousands, top 10)</MudText>
+                <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@Series(("Inventory (k)", view.InventoryByCategory.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.InventoryByCategory)" Height="330px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Stock status</MudText>
+                <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="@Series(("Products", view.StockStatus.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.StockStatus)" LegendPosition="Position.Bottom" Height="300px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* ---------- Charts: revenue trend + order value distribution ---------- *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" lg="8">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Revenue per 20 carts: before vs after discount</MudText>
+                <MudChart T="double" ChartType="ChartType.Line" LegendPosition="Position.Top"
+                          ChartSeries="@Series(("Before discount", view.RevenueByCartBatch.Select(x => x.First)), ("After discount", view.RevenueByCartBatch.Select(x => x.Second)))"
+                          ChartLabels="@view.RevenueByCartBatch.Select(x => x.Label).ToArray()" Height="330px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Orders by value</MudText>
+                <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@Series(("Orders", view.OrderValueBuckets.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.OrderValueBuckets)" Height="330px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* ---------- Users + tasks ---------- *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" md="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Users by gender</MudText>
+                <MudChart T="double" ChartType="ChartType.Pie" ChartSeries="@Series(("Users", view.UsersByGender.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.UsersByGender)" LegendPosition="Position.Bottom" Height="240px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Users by age</MudText>
+                <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@Series(("Users", view.UsersByAge.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.UsersByAge)" Height="260px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Users by role</MudText>
+                <MudStack Spacing="3" Class="mt-4">
+                    @foreach (var r in view.UsersByRole)
+                    {
+                        var pct = view.UserCount == 0 ? 0 : 100.0 * r.Value / view.UserCount;
+                        <MudStack Spacing="0">
+                            <MudStack Row="true" Justify="Justify.SpaceBetween">
+                                <MudText Typo="Typo.body2">@r.Label</MudText>
+                                <MudText Typo="Typo.body2"><b>@r.Value</b> (@pct.ToString("0.0")%)</MudText>
+                            </MudStack>
+                            <MudProgressLinear Value="@pct" Color="Color.Primary" Rounded="true" Size="Size.Medium" />
+                        </MudStack>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6" lg="3">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Tasks completed</MudText>
+                <div style="position: relative; display: flex; justify-content: center; align-items: center; height: 210px;">
+                    <MudProgressCircular Value="@view.TodoDonePercent" Color="Color.Success" StrokeWidth="10" Style="width: 170px; height: 170px;" />
+                    <div style="position: absolute; text-align: center;">
+                        <MudText Typo="Typo.h4"><b>@view.TodoDonePercent.ToString("0.0")%</b></MudText>
+                    </div>
+                </div>
+                <MudText Typo="Typo.caption" Align="Align.Center" Style="display: block;">@view.TodoDone of @view.TodoTotal todos</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* ---------- Recipes + rating ---------- *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Recipes by cuisine and difficulty (top 10)</MudText>
+                <MudChart T="double" ChartType="ChartType.StackedBar" LegendPosition="Position.Top"
+                          ChartSeries="@Series(("Easy", view.RecipesByCuisine.Select(x => x.First)), ("Medium", view.RecipesByCuisine.Select(x => x.Second)))"
+                          ChartLabels="@view.RecipesByCuisine.Select(x => x.Label).ToArray()" Height="320px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Average rating by category (top 10)</MudText>
+                <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="@Series(("Avg rating", view.RatingByCategory.Select(x => x.Value)))"
+                          ChartLabels="@Labels(view.RatingByCategory)" Height="320px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* ---------- Top-5 lists ---------- *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Top customers (carts joined to users)</MudText>
+                <MudList T="string" Dense="true">
+                    @foreach (var c in view.TopCustomers)
+                    {
+                        <MudListItem T="string">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+                                <MudAvatar Size="Size.Small"><MudImage Src="@c.Image" /></MudAvatar>
+                                <MudStack Spacing="0" Style="flex: 1;">
+                                    <MudText Typo="Typo.body1">@c.Name</MudText>
+                                    <MudText Typo="Typo.caption">@c.Orders order(s)</MudText>
+                                </MudStack>
+                                <MudChip T="string" Color="Color.Success" Variant="Variant.Text" Size="Size.Small">@Money(c.Spent)</MudChip>
+                            </MudStack>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Lowest stock @(FilterLabel)</MudText>
+                <MudList T="string" Dense="true">
+                    @foreach (var p in view.LowStock)
+                    {
+                        <MudListItem T="string">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+                                <MudImage Src="@p.Thumbnail" Width="36" Height="36" ObjectFit="ObjectFit.Cover" />
+                                <MudStack Spacing="0" Style="flex: 1;">
+                                    <MudText Typo="Typo.body1">@p.Title</MudText>
+                                    <MudText Typo="Typo.caption">@p.Category</MudText>
+                                </MudStack>
+                                <MudChip T="string" Color="@(p.Stock == 0 ? Color.Error : Color.Warning)" Size="Size.Small">@p.Stock left</MudChip>
+                            </MudStack>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Most viewed posts</MudText>
+                <MudStack Spacing="2" Class="mt-2">
+                    @foreach (var p in view.TopPosts)
+                    {
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.body1">@p.Title</MudText>
+                            <MudStack Row="true" Spacing="3">
+                                <MudText Typo="Typo.caption"><MudIcon Icon="@Icons.Material.Filled.Visibility" Size="Size.Small" Style="vertical-align: middle;" /> @p.Views.ToString("N0")</MudText>
+                                <MudText Typo="Typo.caption"><MudIcon Icon="@Icons.Material.Filled.ThumbUp" Size="Size.Small" Style="vertical-align: middle;" /> @p.Reactions.Likes</MudText>
+                                <MudText Typo="Typo.caption"><MudIcon Icon="@Icons.Material.Filled.ThumbDown" Size="Size.Small" Style="vertical-align: middle;" /> @p.Reactions.Dislikes</MudText>
+                            </MudStack>
+                        </MudStack>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* ---------- Category summary grid with footer totals ---------- *@
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudText Typo="Typo.h6">Category summary @(FilterLabel)</MudText>
+        <MudDataGrid T="CategoryStat" Items="@view.Categories" Dense="true" Hover="true" SortMode="SortMode.Single" RowsPerPage="8" Elevation="0">
+            <Columns>
+                <PropertyColumn Property="x => x.Category" Title="Category">
+                    <FooterTemplate><b>Total</b></FooterTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.Count" Title="Products">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.Count)</b></FooterTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.AvgPrice" Title="Avg price" Format="N2" />
+                <PropertyColumn Property="x => x.Stock" Title="Stock">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.Stock).ToString("N0")</b></FooterTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.InventoryValue" Title="Inventory value" Format="N2">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.InventoryValue).ToString("N2")</b></FooterTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.AvgRating" Title="Avg rating">
+                    <CellTemplate>
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                            <MudRating SelectedValue="@((int)Math.Round(context.Item.AvgRating))" ReadOnly="true" Size="Size.Small" />
+                            <span>@context.Item.AvgRating.ToString("0.00")</span>
+                        </MudStack>
+                    </CellTemplate>
+                </PropertyColumn>
+            </Columns>
+            <PagerContent><MudDataGridPager T="CategoryStat" PageSizeOptions="@(new[] { 8, 16, 32 })" /></PagerContent>
+        </MudDataGrid>
+    </MudPaper>
+
+    @* ---------- Load timings + pages + feature checklist ---------- *@
+    <MudGrid Spacing="3">
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Load time per endpoint</MudText>
+                <MudText Typo="Typo.caption">All requests in parallel; wall time <b>@raw!.TotalMilliseconds ms</b>, compute @computeMs ms.</MudText>
+                <MudSimpleTable Dense="true" Elevation="0" Class="mt-2">
+                    <tbody>
+                        @foreach (var t in raw!.Timings)
+                        {
+                            <tr>
+                                <td>@t.Endpoint</td>
+                                <td style="text-align: right;">@t.Rows rows</td>
+                                <td style="text-align: right;">@t.Milliseconds ms</td>
+                                <td style="text-align: right;">
+                                    @if (t.Error is null) { <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" /> }
+                                    else { <MudTooltip Text="@t.Error"><MudIcon Icon="@Icons.Material.Filled.Error" Color="Color.Error" Size="Size.Small" /></MudTooltip> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Test pages</MudText>
+                <MudStack Spacing="3" Class="mt-2">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                        <MudText Typo="Typo.body2"><b>Products</b><br />server paging, sort, search, edit dialog</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("products"))">Open</MudButton>
+                    </MudStack>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                        <MudText Typo="Typo.body2"><b>Products (inline edit)</b><br />edit in the grid, Inline / Cell</MudText>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="@(() => Nav.NavigateTo("products-inline"))">Open</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Outlined="true" Class="pa-4" Style="height: 100%;">
+                <MudText Typo="Typo.h6">Features tried</MudText>
+                @foreach (var (name, done) in Features)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudIcon Icon="@(done ? Icons.Material.Filled.CheckCircle : Icons.Material.Outlined.RadioButtonUnchecked)" Color="@(done ? Color.Success : Color.Default)" Size="Size.Small" />
+                        <MudText Typo="Typo.body2" Style="@(done ? "" : "opacity: .6;")">@name</MudText>
+                    </MudStack>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private DashboardRaw? raw;
+    private DashboardView? view;
+    private IReadOnlyList<string> allCategories = Array.Empty<string>();
+    private IReadOnlyCollection<string> selectedCategories = new HashSet<string>();
+    private double minRating;
+    private bool loading;
+    private string? error;
+    private long computeMs;
+
+    private static readonly (string Name, bool Done)[] Features =
+    {
+        ("Server paging, sort, search", true), ("Edit dialog with validation", true), ("Inline edit in the grid", true),
+        ("Dashboard: charts, gauge, KPI cards", true), ("Column filters", true), ("Grouping", true),
+        ("Icons, stars, badges in cells", true), ("Master-detail rows (Users)", true), ("Grid inside a grid (Carts)", true),
+        ("Card view + dialog (Recipes)", true), ("Excel export (ClosedXML)", true),
+    };
+
+    private string FilterLabel =>
+        (selectedCategories.Any() ? $"({selectedCategories.Count()} categories" : "(all categories") + (minRating > 0 ? $", rating >= {minRating:0.0})" : ")");
+
+    // First visit fetches; later visits reuse the cached data. The Reload button forces a fresh fetch.
+    protected override Task OnInitializedAsync() => Load(forceRefresh: false);
+
+    private async Task Load(bool forceRefresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            raw = await Dashboard.LoadAsync(forceRefresh);
+            allCategories = DashboardService.CategoriesOf(raw);
+            var failed = raw.Timings.Where(t => t.Error is not null).Select(t => t.Endpoint).ToList();
+            if (failed.Count > 0) error = "Some endpoints failed: " + string.Join(", ", failed);
+            Recompute();
+        }
+        catch (Exception ex)
+        {
+            error = "Load failed: " + ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Recompute()
+    {
+        if (raw is null) return;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        view = DashboardService.Compute(raw, new DashboardFilter { Categories = selectedCategories.ToList(), MinRating = minRating });
+        computeMs = sw.ElapsedMilliseconds;
+    }
+
+    private void ResetFilter()
+    {
+        selectedCategories = new HashSet<string>();
+        minRating = 0;
+        Recompute();
+    }
+
+    private static string[] Labels(IEnumerable<LabelValue> items) => items.Select(x => x.Label).ToArray();
+
+    private static List<ChartSeries<double>> Series(params (string Name, IEnumerable<double> Values)[] sets) =>
+        sets.Select(s => new ChartSeries<double> { Name = s.Name, Data = new ChartData<double>(s.Values.ToArray()) }).ToList();
+
+    private static string Money(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.00}M" : v >= 10_000 ? $"{v / 1000:0.0}k" : v.ToString("N2");
+}

@@ -1,0 +1,22 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+publish/
+*.binlog
+
+# IDE / user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+
+# Logs and temp
+*.log
+*.tmp
+
+# Never commit secrets
+*.env
+.env*
+appsettings.*.local.json

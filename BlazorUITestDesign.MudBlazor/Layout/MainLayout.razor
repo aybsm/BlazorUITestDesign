@@ -1,0 +1,39 @@
+﻿@inherits LayoutComponentBase
+
+<MudThemeProvider @bind-IsDarkMode="darkMode" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@(() => drawerOpen = !drawerOpen)" />
+        <MudText Typo="Typo.h6">MudBlazor UI Test</MudText>
+        <MudSpacer />
+        <MudText Typo="Typo.caption">data: dummyjson.com</MudText>
+        <MudToggleIconButton @bind-Toggled="darkMode" Icon="@Icons.Material.Filled.DarkMode" ToggledIcon="@Icons.Material.Filled.LightMode"
+                             Color="Color.Inherit" ToggledColor="Color.Inherit" title="Toggle dark mode" />
+    </MudAppBar>
+    @* Mini drawer: closed, it keeps a narrow column of icons instead of disappearing. *@
+    <MudDrawer @bind-Open="drawerOpen" Variant="DrawerVariant.Mini" ClipMode="DrawerClipMode.Always" Elevation="1">
+        <MudNavMenu>
+            <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home" title="Home">Home</MudNavLink>
+            <MudNavLink Href="products" Icon="@Icons.Material.Filled.Inventory2" title="Products">Products</MudNavLink>
+            <MudNavLink Href="products-inline" Icon="@Icons.Material.Filled.EditNote" title="Products (inline edit)">Products (inline edit)</MudNavLink>
+            <MudNavLink Href="products-grid" Icon="@Icons.Material.Filled.FilterAlt" title="Products (filter &amp; group)">Products (filter &amp; group)</MudNavLink>
+            <MudNavLink Href="users" Icon="@Icons.Material.Filled.Group" title="Users">Users</MudNavLink>
+            <MudNavLink Href="carts" Icon="@Icons.Material.Filled.ShoppingCart" title="Carts">Carts</MudNavLink>
+            <MudNavLink Href="recipes" Icon="@Icons.Material.Filled.RestaurantMenu" title="Recipes">Recipes</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="my-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool drawerOpen = true;
+    private bool darkMode;
+}

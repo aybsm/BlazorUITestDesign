@@ -1,0 +1,47 @@
+<MudDialog Class="recipe-dialog">
+    <DialogContent>
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="5">
+                <MudImage Src="@Recipe.Image" Fluid="true" Class="rounded" Alt="@Recipe.Name" />
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
+                    <MudChip T="string" Size="Size.Small" Color="@(Recipe.Difficulty == "Easy" ? Color.Success : Color.Warning)" Class="ma-0">@Recipe.Difficulty</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@Recipe.Cuisine</MudChip>
+                    @foreach (var t in Recipe.Tags)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="ma-0">@t</MudChip>
+                    }
+                </MudStack>
+                <div class="recipe-meta mt-2">
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Timer" Size="Size.Small" />Prep @Recipe.PrepTimeMinutes min</span>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.OutdoorGrill" Size="Size.Small" />Cook @Recipe.CookTimeMinutes min</span>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Group" Size="Size.Small" />@Recipe.Servings servings</span>
+                    <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Small" Color="Color.Warning" />@Recipe.CaloriesPerServing kcal</span>
+                </div>
+            </MudItem>
+            <MudItem xs="12" md="7">
+                <MudText Typo="Typo.subtitle1" Class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingBasket" Size="Size.Small" />Ingredients (@Recipe.Ingredients.Count)</MudText>
+                <ul class="ingredients">
+                    @foreach (var i in Recipe.Ingredients)
+                    {
+                        <li>@i</li>
+                    }
+                </ul>
+                <MudText Typo="Typo.subtitle1" Class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small" />Steps (@Recipe.Instructions.Count)</MudText>
+                <ol class="steps">
+                    @foreach (var s in Recipe.Instructions)
+                    {
+                        <li>@s</li>
+                    }
+                </ol>
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Close())">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Recipe Recipe { get; set; } = default!;
+}

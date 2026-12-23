@@ -1,0 +1,218 @@
+@page "/products"
+@inject DummyJsonClient Api
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+@inject IJSRuntime JS
+
+<PageTitle>Products</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Products</RadzenText>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" class="rz-mb-3">
+    <RadzenTextBox Placeholder="Search products (press Enter)" @bind-Value="search" Change="OnSearchChanged" Style="width: 320px;" />
+    <RadzenButton Text="Search" Icon="search" Click="OnSearchClicked" />
+    <RadzenButton Text="New product" Icon="add" ButtonStyle="ButtonStyle.Success" Click="NewProduct" />
+    <RadzenButton Text="Export Excel" Icon="download" ButtonStyle="ButtonStyle.Secondary" Click="ExportExcel" IsBusy="@exporting"
+                  BusyText="Exporting..." title="All products that match the search, in the current sort order (not only this page)" />
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@status</RadzenText>
+</RadzenStack>
+
+<RadzenDataGrid @ref="grid" TItem="Product" Data="@items" Count="@count" LoadData="@LoadData" IsLoading="@isLoading"
+                AllowPaging="true" PageSize="10" PageSizeOptions="@(new[] { 5, 10, 20, 50 })" ShowPagingSummary="true"
+                AllowSorting="true" AllowColumnResize="true" AllowColumnPicking="true" ColumnsShowingText="columns shown"
+                Style="height: 640px;">
+    @* Column layout: Title takes the free width and cuts long names with "..." (full name in the tooltip);
+       Brand starts hidden (show it from the column picker); Actions is frozen on the right. *@
+    <Columns>
+        <RadzenDataGridColumn TItem="Product" Property="Id" Title="Id" Width="60px" />
+        <RadzenDataGridColumn TItem="Product" Title="Image" Width="64px" Sortable="false" Pickable="false">
+            <Template Context="p"><RadzenImage Path="@p.Thumbnail" Style="width: 40px; height: 40px; object-fit: cover;" /></Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Title" Title="Title" MinWidth="180px">
+            <Template Context="p"><span class="cell-ellipsis" title="@p.Title">@p.Title</span></Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Category" Title="Category" Width="120px" />
+        <RadzenDataGridColumn TItem="Product" Property="Brand" Title="Brand" Width="120px" Visible="false" />
+        <RadzenDataGridColumn TItem="Product" Property="Price" Title="Price" Width="100px" TextAlign="TextAlign.Right" FormatString="{0:N2}">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="payments" />Price</span></HeaderTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="DiscountPercentage" Title="Discount" Width="110px" TextAlign="TextAlign.Right">
+            <Template Context="p">
+                <span class="cell-icon" title="@($"Discount {p.DiscountPercentage:N2}%")">
+                    <RadzenIcon Icon="sell" IconColor="@(p.DiscountPercentage >= 15 ? Colors.Danger : Colors.Base500)" />@p.DiscountPercentage.ToString("N2")%
+                </span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Rating" Title="Rating" Width="150px">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="star" />Rating</span></HeaderTemplate>
+            <Template Context="p">
+                <span class="cell-icon" title="@($"Rating {p.Rating:N2} of 5")">
+                    <RadzenRating Value="@((int)Math.Round(p.Rating))" ReadOnly="true" Stars="5" class="grid-rating" />@p.Rating.ToString("N2")
+                </span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Stock" Title="Stock" Width="95px" TextAlign="TextAlign.Right">
+            <HeaderTemplate><span class="hdr-icon"><RadzenIcon Icon="inventory_2" />Stock</span></HeaderTemplate>
+            <Template Context="p">
+                <span class="cell-icon stock-@p.StockLevel.ToString().ToLowerInvariant()" title="@p.StockTooltip">
+                    <RadzenIcon Icon="@StockIcon(p.StockLevel)" IconColor="@StockColor(p.StockLevel)" />@p.Stock
+                </span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="MinimumOrderQuantity" Title="Min order" Width="110px" TextAlign="TextAlign.Right" />
+        <RadzenDataGridColumn TItem="Product" Property="AvailabilityStatus" Title="Status" Width="125px">
+            <Template Context="p">
+                <span class="cell-icon"><RadzenIcon Icon="circle" IconColor="@StatusColor(p.AvailabilityStatus)" Style="font-size: 0.8rem;" />@p.AvailabilityStatus</span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Title="Actions" Width="96px" Sortable="false" Pickable="false" TextAlign="TextAlign.Center"
+                              Frozen="true" FrozenPosition="FrozenColumnPosition.Right">
+            <Template Context="p">
+                <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" Click="@(() => EditProduct(p))" title="Edit" />
+                <RadzenButton Icon="delete" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small" Click="@(() => DeleteProduct(p))" title="Delete" />
+            </Template>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private RadzenDataGrid<Product> grid = default!;
+    private IEnumerable<Product>? items;
+    private int count;
+    private bool isLoading;
+    private string? search;
+    private string status = "";
+    private IReadOnlyList<string> categories = Array.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await Api.GetCategoriesAsync();
+    }
+
+    // Stock compared with the minimum order (rule lives in Product.StockLevel, shared with the MudBlazor app).
+    private static string StockIcon(StockLevel level) => level switch
+    {
+        StockLevel.Short => "block",
+        StockLevel.Tight => "warning",
+        _ => "check_circle",
+    };
+
+    private static string StockColor(StockLevel level) => level switch
+    {
+        StockLevel.Short => Colors.Danger,
+        StockLevel.Tight => Colors.Warning,
+        _ => Colors.Success,
+    };
+
+    private static string StatusColor(string? status) => status switch
+    {
+        "In Stock" => Colors.Success,
+        "Low Stock" => Colors.Warning,
+        "Out of Stock" => Colors.Danger,
+        _ => Colors.Base500,
+    };
+
+    private async Task LoadData(LoadDataArgs args)
+    {
+        isLoading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            var sort = args.Sorts?.FirstOrDefault();
+            var prop = sort?.Property;
+            var sortBy = string.IsNullOrEmpty(prop) ? null : char.ToLowerInvariant(prop[0]) + prop[1..];
+            var descending = sort?.SortOrder == SortOrder.Descending;
+            lastSortBy = sortBy;
+            lastDescending = descending;
+
+            var page = await Api.GetProductsAsync(args.Skip ?? 0, args.Top ?? 10, sortBy, descending, search);
+            items = page.Items;
+            count = page.Total;
+            status = $"{page.Items.Count} rows of {page.Total} loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            NotificationService.Notify(NotificationSeverity.Error, "Load failed", ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string? lastSortBy;
+    private bool lastDescending;
+    private bool exporting;
+
+    // The grid holds one page; the export asks dummyjson for every matching row (limit=0) with the same search and sort.
+    private async Task ExportExcel()
+    {
+        exporting = true;
+        try
+        {
+            var all = await Api.GetProductsAsync(0, 0, lastSortBy, lastDescending, search);
+            var bytes = ExcelWorkbookBuilder.Products(all.Items);
+            await JS.DownloadAsync(ExcelWorkbookBuilder.FileName("products"), bytes);
+            NotificationService.Notify(NotificationSeverity.Success, "Exported", $"{all.Items.Count} products");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Export failed", ex.Message);
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
+
+    private async Task OnSearchChanged() => await grid.FirstPage(true);
+
+    private async Task OnSearchClicked() => await grid.FirstPage(true);
+
+    private Task NewProduct() => OpenEditor(new Product { Category = categories.FirstOrDefault() ?? "" }, "New product");
+
+    private Task EditProduct(Product p) => OpenEditor(p.Clone(), $"Edit product #{p.Id}");
+
+    private async Task OpenEditor(Product product, string title)
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            { nameof(ProductEditDialog.Product), product },
+            { nameof(ProductEditDialog.Categories), categories }
+        };
+        var result = await DialogService.OpenAsync<ProductEditDialog>(title, parameters,
+            new DialogOptions { Width = "560px", Draggable = true });
+
+        if (result is Product edited)
+        {
+            try
+            {
+                var saved = await Api.SaveAsync(edited);
+                NotificationService.Notify(NotificationSeverity.Success, "Saved (simulated)",
+                    $"#{saved.Id} {saved.Title} - dummyjson does not store changes.");
+            }
+            catch (Exception ex)
+            {
+                NotificationService.Notify(NotificationSeverity.Error, "Save failed", ex.Message);
+            }
+        }
+    }
+
+    private async Task DeleteProduct(Product p)
+    {
+        var yes = await DialogService.Confirm($"Delete \"{p.Title}\"?", "Confirm delete",
+            new ConfirmOptions { OkButtonText = "Delete", CancelButtonText = "Cancel" });
+        if (yes != true) return;
+
+        try
+        {
+            await Api.DeleteAsync(p.Id);
+            NotificationService.Notify(NotificationSeverity.Success, "Deleted (simulated)", $"#{p.Id} - the row stays because dummyjson only pretends.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Delete failed", ex.Message);
+        }
+    }
+}

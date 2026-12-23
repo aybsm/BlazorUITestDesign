@@ -1,0 +1,156 @@
+@page "/recipes"
+@inject DummyJsonClient Api
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Recipes</PageTitle>
+
+<MudText Typo="Typo.h5">Recipes - card view</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    All 50 recipes load once and the filters run in the browser. Click a card (or a row in table view) to see the ingredients and steps.
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3" Class="mb-3">
+    <MudToggleGroup T="string" @bind-Value="view" Size="Size.Small" Color="Color.Primary" Style="width: 220px;">
+        <MudToggleItem Value="@("cards")"><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.GridView" Size="Size.Small" />Cards</span></MudToggleItem>
+        <MudToggleItem Value="@("table")"><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" />Table</span></MudToggleItem>
+    </MudToggleGroup>
+    <MudSelect T="string" @bind-Value="cuisine" Label="Cuisine" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+               Style="width: 200px;" Class="filter-cuisine">
+        @foreach (var c in cuisines)
+        {
+            <MudSelectItem Value="@c">@c</MudSelectItem>
+        }
+    </MudSelect>
+    <MudToggleGroup T="string" @bind-Value="difficulty" Size="Size.Small" Color="Color.Primary" Style="width: 240px;" Class="filter-difficulty">
+        <MudToggleItem Value="@("")" Text="All" />
+        <MudToggleItem Value="@("Easy")" Text="Easy" />
+        <MudToggleItem Value="@("Medium")" Text="Medium" />
+    </MudToggleGroup>
+    <MudSelect T="string" @bind-Value="mealType" Label="Meal type" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 180px;">
+        @foreach (var m in mealTypes)
+        {
+            <MudSelectItem Value="@m">@m</MudSelectItem>
+        }
+    </MudSelect>
+    <MudChip T="string" Color="Color.Info" Size="Size.Small" Class="match-count">@($"{Filtered.Count()} of {recipes.Count} recipes")</MudChip>
+    <MudText Typo="Typo.caption">@status</MudText>
+</MudStack>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (view == "cards")
+{
+    <MudGrid Spacing="3">
+        @foreach (var r in PagedCards)
+        {
+            <MudItem xs="12" sm="6" md="4" lg="3" xl="2">
+                <MudCard Class="recipe-card" Elevation="2" @onclick="@(() => Open(r))" title="Open recipe">
+                    <MudCardMedia Image="@r.Image" Height="150" />
+                    <MudCardContent Class="pa-3">
+                        <MudText Typo="Typo.subtitle1" Class="recipe-name">@r.Name</MudText>
+                        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="my-1">
+                            <MudChip T="string" Size="Size.Small" Color="@(r.Difficulty == "Easy" ? Color.Success : Color.Warning)" Class="difficulty-chip ma-0">@r.Difficulty</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@r.Cuisine</MudChip>
+                        </MudStack>
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                            <MudRating SelectedValue="@((int)Math.Round(r.Rating))" ReadOnly="true" Size="Size.Small" />
+                            <MudText Typo="Typo.caption">@r.Rating.ToString("N1") (@r.ReviewCount)</MudText>
+                        </MudStack>
+                        <div class="recipe-meta">
+                            <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Schedule" Size="Size.Small" />@r.TotalMinutes min</span>
+                            <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.LocalFireDepartment" Size="Size.Small" Color="Color.Warning" />@r.CaloriesPerServing kcal</span>
+                            <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Group" Size="Size.Small" />@r.Servings</span>
+                        </div>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+    <MudStack Row="true" Justify="Justify.Center" AlignItems="AlignItems.Center" Class="mt-3">
+        <MudPagination Count="@PageCount" @bind-Selected="cardPage" Color="Color.Primary" />
+        <MudText Typo="Typo.caption">@Filtered.Count() recipes</MudText>
+    </MudStack>
+}
+else
+{
+    <MudDataGrid T="Recipe" Items="@Filtered" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.Single" RowsPerPage="15"
+                 RowClick="@(args => Open(args.Item))" RowStyle="cursor: pointer;" Class="compact-grid">
+        <Columns>
+            <TemplateColumn Title="" Sortable="false" HeaderStyle="width: 60px;">
+                <CellTemplate><MudImage Src="@context.Item.Image" Width="40" Height="40" ObjectFit="ObjectFit.Cover" Class="rounded" /></CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.Name" Title="Name" />
+            <PropertyColumn Property="x => x.Cuisine" Title="Cuisine" />
+            <PropertyColumn Property="x => x.Difficulty" Title="Difficulty">
+                <CellTemplate><MudChip T="string" Size="Size.Small" Color="@(context.Item.Difficulty == "Easy" ? Color.Success : Color.Warning)" Class="ma-0">@context.Item.Difficulty</MudChip></CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Rating" Title="Rating">
+                <CellTemplate><span class="cell-icon"><MudRating SelectedValue="@((int)Math.Round(context.Item.Rating))" ReadOnly="true" Size="Size.Small" />@context.Item.Rating.ToString("N1")</span></CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.TotalMinutes" Title="Minutes" />
+            <PropertyColumn Property="x => x.CaloriesPerServing" Title="kcal" />
+            <TemplateColumn Title="Meal type" Sortable="false">
+                <CellTemplate>@string.Join(", ", context.Item.MealType)</CellTemplate>
+            </TemplateColumn>
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="Recipe" PageSizeOptions="@(new[] { 15, 30, 50 })" />
+        </PagerContent>
+    </MudDataGrid>
+}
+
+@code {
+    private const int CardsPerPage = 12;
+    private List<Recipe> recipes = new();
+    private IReadOnlyList<string> cuisines = Array.Empty<string>();
+    private IReadOnlyList<string> mealTypes = Array.Empty<string>();
+    private string view = "cards";
+    private string? cuisine;
+    private string difficulty = "";
+    private string? mealType;
+    private int cardPage = 1;
+    private bool loading;
+    private string status = "";
+
+    private IEnumerable<Recipe> Filtered => recipes
+        .Where(r => string.IsNullOrEmpty(cuisine) || r.Cuisine == cuisine)
+        .Where(r => string.IsNullOrEmpty(difficulty) || r.Difficulty == difficulty)
+        .Where(r => string.IsNullOrEmpty(mealType) || r.MealType.Contains(mealType));
+
+    private int PageCount => Math.Max(1, (int)Math.Ceiling(Filtered.Count() / (double)CardsPerPage));
+
+    // MudBlazor has no data-list component with paging, so the card grid pages itself.
+    private IEnumerable<Recipe> PagedCards => Filtered.Skip((Math.Min(cardPage, PageCount) - 1) * CardsPerPage).Take(CardsPerPage);
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            recipes = await Api.GetAllRecipesAsync();
+            cuisines = recipes.Select(r => r.Cuisine).Distinct().Order().ToList();
+            mealTypes = recipes.SelectMany(r => r.MealType).Distinct().Order().ToList();
+            status = $"{recipes.Count} recipes loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            Snackbar.Add("Load failed: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task Open(Recipe r)
+    {
+        var parameters = new DialogParameters<RecipeDialog> { { x => x.Recipe, r } };
+        await DialogService.ShowAsync<RecipeDialog>(r.Name, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true, BackdropClick = true });
+    }
+}

@@ -1,0 +1,121 @@
+@page "/users"
+@inject DummyJsonClient Api
+@inject NotificationService NotificationService
+
+<PageTitle>Users</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Users - master-detail rows</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-3">
+    Server-side paging, sorting and search (dummyjson users/search). Click the arrow at the start of a row to see the address and company.
+    Only harmless columns are requested: the API's fake password, SSN, bank and IP fields are never downloaded.
+</RadzenText>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" class="rz-mb-3">
+    <RadzenTextBox Placeholder="Search users (press Enter)" @bind-Value="search" Change="OnSearch" Style="width: 320px;" />
+    <RadzenButton Text="Search" Icon="search" Click="OnSearch" />
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@status</RadzenText>
+</RadzenStack>
+
+<RadzenDataGrid @ref="grid" TItem="UserDetail" Data="@items" Count="@count" LoadData="@LoadData" IsLoading="@isLoading"
+                AllowPaging="true" PageSize="10" PageSizeOptions="@(new[] { 10, 20, 50 })" ShowPagingSummary="true"
+                AllowSorting="true" AllowColumnResize="true" ExpandMode="DataGridExpandMode.Single" Style="height: 680px;">
+    @* Row detail (the master-detail part): shown when the row's expand arrow is clicked. *@
+    <Template Context="u">
+        <RadzenRow Gap="1rem" class="rz-p-2 user-detail">
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenText TextStyle="TextStyle.Subtitle2"><RadzenIcon Icon="home" /> Address</RadzenText>
+                <div>@u.Address?.Street</div>
+                <div>@u.Address?.City, @u.Address?.State @u.Address?.PostalCode</div>
+                <div>@u.Address?.Country</div>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenText TextStyle="TextStyle.Subtitle2"><RadzenIcon Icon="business" /> Company</RadzenText>
+                <div><b>@u.Company?.Name</b></div>
+                <div>@u.Company?.Title</div>
+                <div>@u.Company?.Department department</div>
+            </RadzenColumn>
+            <RadzenColumn Size="12" SizeMD="4">
+                <RadzenText TextStyle="TextStyle.Subtitle2"><RadzenIcon Icon="cake" /> Personal</RadzenText>
+                <div>Born @u.BirthDate (age @u.Age)</div>
+                <div><RadzenIcon Icon="mail" Style="font-size: 1rem;" /> @u.Email</div>
+                <div><RadzenIcon Icon="call" Style="font-size: 1rem;" /> @u.Phone</div>
+            </RadzenColumn>
+        </RadzenRow>
+    </Template>
+    <Columns>
+        <RadzenDataGridColumn TItem="UserDetail" Property="Id" Title="Id" Width="60px" />
+        <RadzenDataGridColumn TItem="UserDetail" Title="" Width="64px" Sortable="false">
+            <Template Context="u"><RadzenImage Path="@u.Image" Style="width: 36px; height: 36px; border-radius: 50%;" AlternateText="@u.FullName" /></Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="UserDetail" Property="FirstName" Title="Name" MinWidth="200px">
+            <Template Context="u">
+                <span class="cell-icon" title="@u.Gender">
+                    <RadzenIcon Icon="@(u.Gender == "female" ? "female" : "male")" IconColor="@(u.Gender == "female" ? "#d81b60" : Colors.Info)" />@u.FullName
+                </span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="UserDetail" Property="Age" Title="Age" Width="70px" TextAlign="TextAlign.Right" />
+        <RadzenDataGridColumn TItem="UserDetail" Property="Email" Title="Email" MinWidth="220px">
+            <Template Context="u"><span class="cell-ellipsis" title="@u.Email">@u.Email</span></Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="UserDetail" Property="Phone" Title="Phone" Width="160px" />
+        <RadzenDataGridColumn TItem="UserDetail" Property="Role" Title="Role" Width="130px">
+            <Template Context="u">
+                <span class="cell-icon role-@u.Role"><RadzenIcon Icon="@RoleIcon(u.Role)" IconColor="@RoleColor(u.Role)" />@u.Role</span>
+            </Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="UserDetail" Title="Country" Width="140px" Sortable="false">
+            <Template Context="u">@u.Address?.Country</Template>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private RadzenDataGrid<UserDetail> grid = default!;
+    private IEnumerable<UserDetail>? items;   // null at first so the grid calls LoadData on first render
+    private int count;
+    private bool isLoading;
+    private string? search;
+    private string status = "";
+
+    private async Task LoadData(LoadDataArgs args)
+    {
+        isLoading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            var sort = args.Sorts?.FirstOrDefault();
+            var prop = sort?.Property;
+            var sortBy = string.IsNullOrEmpty(prop) ? null : char.ToLowerInvariant(prop[0]) + prop[1..];
+            var page = await Api.GetUsersAsync(args.Skip ?? 0, args.Top ?? 10, sortBy, sort?.SortOrder == SortOrder.Descending, search);
+            items = page.Items;
+            count = page.Total;
+            status = $"{page.Items.Count} rows of {page.Total} loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            NotificationService.Notify(NotificationSeverity.Error, "Load failed", ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnSearch() => await grid.FirstPage(true);
+
+    private static string RoleIcon(string role) => role switch
+    {
+        "admin" => "shield_person",
+        "moderator" => "verified_user",
+        _ => "person",
+    };
+
+    private static string RoleColor(string role) => role switch
+    {
+        "admin" => Colors.Danger,
+        "moderator" => Colors.Warning,
+        _ => Colors.Base500,
+    };
+}

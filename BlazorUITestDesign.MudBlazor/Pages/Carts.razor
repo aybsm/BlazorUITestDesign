@@ -1,0 +1,127 @@
+@page "/carts"
+@inject DummyJsonClient Api
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Carts</PageTitle>
+
+<MudText Typo="Typo.h5">Carts - grid inside a grid</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    All carts load in one call; the owner's name comes from the users endpoint. Click the arrow at the start of a row to open its product lines.
+    The footer totals cover all carts.
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="Load" Disabled="@loading">Reload</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel"
+               Disabled="@(exporting || carts.Count == 0)" title="Two sheets: Carts and their product Lines">@(exporting ? "Exporting..." : "Export Excel")</MudButton>
+    <MudText Typo="Typo.caption">@status</MudText>
+</MudStack>
+
+<MudDataGrid T="Cart" Items="@carts" Loading="@loading" Hover="true" Dense="true" Elevation="1" SortMode="SortMode.Single"
+             Height="700px" FixedHeader="true" FixedFooter="true" RowsPerPage="15" Class="compact-grid"
+             ChildRowContent="@CartLines">
+    <Columns>
+        <HierarchyColumn T="Cart" />
+        <PropertyColumn Property="x => x.Id" Title="Cart" HeaderStyle="width: 90px;">
+            <CellTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.ShoppingCart" Size="Size.Small" Color="Color.Primary" />#@context.Item.Id</span></CellTemplate>
+            <FooterTemplate><b>@carts.Count carts</b></FooterTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.UserName" Title="Owner">
+            <CellTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />@context.Item.UserName</span></CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.TotalProducts" Title="Products" HeaderStyle="width: 100px;">
+            <FooterTemplate><b>@carts.Sum(c => c.TotalProducts)</b></FooterTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.TotalQuantity" Title="Qty" HeaderStyle="width: 90px;">
+            <FooterTemplate><b>@carts.Sum(c => c.TotalQuantity)</b></FooterTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Total" Title="Total" Format="N2" HeaderStyle="width: 140px;">
+            <FooterTemplate><b class="footer-total">@carts.Sum(c => c.Total).ToString("N2")</b></FooterTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Saved" Title="Saved" HeaderStyle="width: 150px;">
+            <CellTemplate>
+                <span class="cell-icon" title="@($"{context.Item.SavedPercent:N2}% of the cart total")">
+                    <MudIcon Icon="@Icons.Material.Filled.Savings" Size="Size.Small" Color="@(context.Item.SavedPercent >= 15 ? Color.Success : Color.Default)" />@context.Item.Saved.ToString("N2")
+                </span>
+            </CellTemplate>
+            <FooterTemplate><b>@carts.Sum(c => c.Saved).ToString("N2")</b></FooterTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.DiscountedTotal" Title="After discount" Format="N2" HeaderStyle="width: 150px;">
+            <FooterTemplate><b class="footer-discounted">@carts.Sum(c => c.DiscountedTotal).ToString("N2")</b></FooterTemplate>
+        </PropertyColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="Cart" PageSizeOptions="@(new[] { 15, 30, 50 })" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private List<Cart> carts = new();
+    private bool loading;
+    private string status = "";
+
+    // Detail: a second, smaller grid with the cart's product lines. Written here instead of as <ChildRowContent>
+    // markup because the Razor generator emits "MudBlazor.CellContext<T>" without global:: for that element,
+    // which resolves to this project's BlazorUITestDesign.MudBlazor namespace and fails to compile.
+    private RenderFragment<CellContext<Cart>> CartLines => row =>
+        @<MudDataGrid T="CartProduct" Items="@row.Item.Products" Dense="true" Elevation="0" SortMode="SortMode.Single" Class="compact-grid cart-lines ma-2">
+            <Columns>
+                <TemplateColumn Title="" Sortable="false" HeaderStyle="width: 52px;">
+                    <CellTemplate><MudImage Src="@context.Item.Thumbnail" Width="32" Height="32" ObjectFit="ObjectFit.Cover" /></CellTemplate>
+                </TemplateColumn>
+                <PropertyColumn Property="x => x.Title" Title="Product" />
+                <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" />
+                <PropertyColumn Property="x => x.Quantity" Title="Qty" />
+                <PropertyColumn Property="x => x.DiscountPercentage" Title="Discount">
+                    <CellTemplate>
+                        <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Small" Color="@(context.Item.DiscountPercentage >= 15 ? Color.Error : Color.Default)" />@context.Item.DiscountPercentage.ToString("N2")%</span>
+                    </CellTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="x => x.Total" Title="Total" Format="N2" />
+                <PropertyColumn Property="x => x.DiscountedTotal" Title="After discount" Format="N2" />
+            </Columns>
+        </MudDataGrid>;
+
+    private bool exporting;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task ExportExcel()
+    {
+        exporting = true;
+        try
+        {
+            await Task.Yield(); // let the busy state render before the work starts
+            await JS.DownloadAsync(ExcelWorkbookBuilder.FileName("carts"), ExcelWorkbookBuilder.Carts(carts));
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Export failed: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            carts = await Api.GetAllCartsAsync();
+            status = $"{carts.Count} carts loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            Snackbar.Add("Load failed: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

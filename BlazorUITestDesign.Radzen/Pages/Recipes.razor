@@ -1,0 +1,135 @@
+@page "/recipes"
+@inject DummyJsonClient Api
+@inject DialogService DialogService
+@inject NotificationService NotificationService
+
+<PageTitle>Recipes</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Recipes - card view</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-3">
+    All 50 recipes load once and the filters run in the browser. Click a card (or a row in table view) to see the ingredients and steps.
+</RadzenText>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" Wrap="FlexWrap.Wrap" Gap="1rem" class="rz-mb-3">
+    <RadzenStack Gap="0.25rem">
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">View</RadzenText>
+        <RadzenSelectBar @bind-Value="view" TValue="string" Size="ButtonSize.Small">
+            <Items>
+                <RadzenSelectBarItem Text="Cards" Value="@("cards")" Icon="grid_view" />
+                <RadzenSelectBarItem Text="Table" Value="@("table")" Icon="table_rows" />
+            </Items>
+        </RadzenSelectBar>
+    </RadzenStack>
+    <RadzenStack Gap="0.25rem">
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Cuisine</RadzenText>
+        <RadzenDropDown @bind-Value="cuisine" Data="@cuisines" AllowClear="true" Placeholder="All cuisines" Style="width: 200px;" class="filter-cuisine" />
+    </RadzenStack>
+    <RadzenStack Gap="0.25rem">
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Difficulty</RadzenText>
+        <RadzenSelectBar @bind-Value="difficulty" TValue="string" Size="ButtonSize.Small" class="filter-difficulty">
+            <Items>
+                <RadzenSelectBarItem Text="All" Value="@("")" />
+                <RadzenSelectBarItem Text="Easy" Value="@("Easy")" />
+                <RadzenSelectBarItem Text="Medium" Value="@("Medium")" />
+            </Items>
+        </RadzenSelectBar>
+    </RadzenStack>
+    <RadzenStack Gap="0.25rem">
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Meal type</RadzenText>
+        <RadzenDropDown @bind-Value="mealType" Data="@mealTypes" AllowClear="true" Placeholder="All meal types" Style="width: 180px;" />
+    </RadzenStack>
+    <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="@($"{Filtered.Count()} of {recipes.Count} recipes")" class="match-count" />
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@status</RadzenText>
+</RadzenStack>
+
+@if (view == "cards")
+{
+    <RadzenDataList TItem="Recipe" Data="@Filtered" WrapItems="true" AllowPaging="true" PageSize="12" ShowPagingSummary="true" IsLoading="@loading">
+        <Template Context="r">
+            <RadzenCard class="recipe-card" @onclick="@(() => Open(r))" title="Open recipe">
+                <RadzenImage Path="@r.Image" class="recipe-img" AlternateText="@r.Name" />
+                <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-mt-2 rz-mb-1 recipe-name">@r.Name</RadzenText>
+                <RadzenStack Orientation="Orientation.Horizontal" Gap="0.35rem" Wrap="FlexWrap.Wrap" class="rz-mb-1">
+                    <RadzenBadge BadgeStyle="@(r.Difficulty == "Easy" ? BadgeStyle.Success : BadgeStyle.Warning)" Text="@r.Difficulty" class="difficulty-chip" />
+                    <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="@r.Cuisine" />
+                </RadzenStack>
+                <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.25rem">
+                    <RadzenRating Value="@((int)Math.Round(r.Rating))" ReadOnly="true" class="grid-rating" />
+                    <span class="rz-text-caption">@r.Rating.ToString("N1") (@r.ReviewCount)</span>
+                </RadzenStack>
+                <div class="recipe-meta">
+                    <span class="cell-icon"><RadzenIcon Icon="schedule" />@r.TotalMinutes min</span>
+                    <span class="cell-icon"><RadzenIcon Icon="local_fire_department" IconColor="@Colors.Warning" />@r.CaloriesPerServing kcal</span>
+                    <span class="cell-icon"><RadzenIcon Icon="group" />@r.Servings</span>
+                </div>
+            </RadzenCard>
+        </Template>
+    </RadzenDataList>
+}
+else
+{
+    <RadzenDataGrid TItem="Recipe" Data="@Filtered" IsLoading="@loading" AllowPaging="true" PageSize="15" ShowPagingSummary="true"
+                    AllowSorting="true" RowClick="@(args => Open(args.Data!))" Style="cursor: pointer;">
+        <Columns>
+            <RadzenDataGridColumn TItem="Recipe" Title="" Width="60px" Sortable="false">
+                <Template Context="r"><RadzenImage Path="@r.Image" Style="width: 40px; height: 40px; object-fit: cover; border-radius: 4px;" /></Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="Recipe" Property="Name" Title="Name" MinWidth="220px" />
+            <RadzenDataGridColumn TItem="Recipe" Property="Cuisine" Title="Cuisine" Width="130px" />
+            <RadzenDataGridColumn TItem="Recipe" Property="Difficulty" Title="Difficulty" Width="110px">
+                <Template Context="r"><RadzenBadge BadgeStyle="@(r.Difficulty == "Easy" ? BadgeStyle.Success : BadgeStyle.Warning)" Text="@r.Difficulty" /></Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="Recipe" Property="Rating" Title="Rating" Width="160px">
+                <Template Context="r"><span class="cell-icon"><RadzenRating Value="@((int)Math.Round(r.Rating))" ReadOnly="true" class="grid-rating" />@r.Rating.ToString("N1")</span></Template>
+            </RadzenDataGridColumn>
+            <RadzenDataGridColumn TItem="Recipe" Property="TotalMinutes" Title="Minutes" Width="100px" TextAlign="TextAlign.Right" />
+            <RadzenDataGridColumn TItem="Recipe" Property="CaloriesPerServing" Title="kcal" Width="90px" TextAlign="TextAlign.Right" />
+            <RadzenDataGridColumn TItem="Recipe" Title="Meal type" Width="160px" Sortable="false">
+                <Template Context="r">@string.Join(", ", r.MealType)</Template>
+            </RadzenDataGridColumn>
+        </Columns>
+    </RadzenDataGrid>
+}
+
+@code {
+    private List<Recipe> recipes = new();
+    private IReadOnlyList<string> cuisines = Array.Empty<string>();
+    private IReadOnlyList<string> mealTypes = Array.Empty<string>();
+    private string view = "cards";
+    private string? cuisine;
+    private string difficulty = "";
+    private string? mealType;
+    private bool loading;
+    private string status = "";
+
+    private IEnumerable<Recipe> Filtered => recipes
+        .Where(r => string.IsNullOrEmpty(cuisine) || r.Cuisine == cuisine)
+        .Where(r => string.IsNullOrEmpty(difficulty) || r.Difficulty == difficulty)
+        .Where(r => string.IsNullOrEmpty(mealType) || r.MealType.Contains(mealType));
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            recipes = await Api.GetAllRecipesAsync();
+            cuisines = recipes.Select(r => r.Cuisine).Distinct().Order().ToList();
+            mealTypes = recipes.SelectMany(r => r.MealType).Distinct().Order().ToList();
+            status = $"{recipes.Count} recipes loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            NotificationService.Notify(NotificationSeverity.Error, "Load failed", ex.Message);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private Task Open(Recipe r) => DialogService.OpenAsync<RecipeDialog>(r.Name,
+        new Dictionary<string, object?> { { nameof(RecipeDialog.Recipe), r } },
+        new DialogOptions { Width = "720px", Draggable = true, CloseDialogOnOverlayClick = true });
+}

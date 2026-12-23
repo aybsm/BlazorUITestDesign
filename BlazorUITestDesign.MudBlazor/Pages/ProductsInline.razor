@@ -1,0 +1,83 @@
+@page "/products-inline"
+@inject DummyJsonClient Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Products (inline edit)</PageTitle>
+
+<MudText Typo="Typo.h5" GutterBottom="true">Products - edit in the grid</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    Inline: click the pencil, the row's cells turn into inputs, then check or close. Cell: click a cell, change it, press Enter or click away and it saves.
+    Saves go to dummyjson (simulated).
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudText Typo="Typo.subtitle2">EditMode:</MudText>
+    <MudToggleGroup T="DataGridEditMode" @bind-Value="mode" Color="Color.Primary" SelectionMode="SelectionMode.SingleSelection">
+        <MudToggleItem Value="@DataGridEditMode.Inline" Text="Inline" />
+        <MudToggleItem Value="@DataGridEditMode.Cell" Text="Cell" />
+    </MudToggleGroup>
+    <MudText Typo="Typo.caption">@status</MudText>
+</MudStack>
+
+<MudDataGrid @key="mode" T="Product" Items="items" ReadOnly="false" EditMode="mode" EditTrigger="DataGridEditTrigger.Manual"
+             CommittedItemChanges="OnCommitted" Dense="true" Hover="true" Elevation="1" Height="640px" FixedHeader="true" RowsPerPage="10">
+    <Columns>
+        <PropertyColumn Property="x => x.Id" Title="Id" Editable="false" />
+        <PropertyColumn Property="x => x.Title" Title="Title" />
+        <PropertyColumn Property="x => x.Category" Title="Category">
+            <EditTemplate>
+                <MudSelect T="string" @bind-Value="context.Item.Category" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var c in categories)
+                    {
+                        <MudSelectItem T="string" Value="@c">@c</MudSelectItem>
+                    }
+                </MudSelect>
+            </EditTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" />
+        <PropertyColumn Property="x => x.Stock" Title="Stock" />
+        <TemplateColumn Title="Actions" Hidden="@(mode != DataGridEditMode.Inline)" Sortable="false">
+            <CellTemplate>
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit" title="Edit" OnClick="@context.Actions.StartEditingItemAsync" />
+            </CellTemplate>
+            <EditTemplate>
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Check" Color="Color.Success" title="Save" OnClick="@context.Actions.CommitEditingItemAsync" />
+                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Close" title="Cancel" OnClick="@context.Actions.CancelEditingItemAsync" />
+            </EditTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="Product" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private List<Product> items = new();
+    private IReadOnlyList<string> categories = Array.Empty<string>();
+    private DataGridEditMode mode = DataGridEditMode.Inline;
+    private string status = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var page = await Api.GetProductsAsync(0, 30);
+        items = page.Items.ToList();
+        categories = await Api.GetCategoriesAsync();
+        status = $"{items.Count} products loaded";
+    }
+
+    private async Task<DataGridEditFormAction> OnCommitted(Product p)
+    {
+        try
+        {
+            var saved = await Api.SaveAsync(p);
+            status = $"Saved #{saved.Id} (simulated)";
+            Snackbar.Add($"Saved (simulated) #{p.Id} {p.Title} - dummyjson does not store changes.", Severity.Success);
+            return DataGridEditFormAction.Close;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Save failed: " + ex.Message, Severity.Error);
+            return DataGridEditFormAction.KeepOpen;
+        }
+    }
+}

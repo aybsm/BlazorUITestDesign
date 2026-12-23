@@ -1,0 +1,120 @@
+@page "/carts"
+@inject DummyJsonClient Api
+@inject NotificationService NotificationService
+@inject IJSRuntime JS
+
+<PageTitle>Carts</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Carts - grid inside a grid</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-3">
+    All carts load in one call; the owner's name comes from the users endpoint. Click the arrow at the start of a row to open its product lines.
+    The footer totals cover all carts.
+</RadzenText>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" class="rz-mb-3">
+    <RadzenButton Text="Reload" Icon="refresh" Click="Load" IsBusy="@loading" />
+    <RadzenButton Text="Export Excel" Icon="download" ButtonStyle="ButtonStyle.Success" Click="ExportExcel" IsBusy="@exporting"
+                  BusyText="Exporting..." Disabled="@(carts.Count == 0)" title="Two sheets: Carts and their product Lines" />
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@status</RadzenText>
+</RadzenStack>
+
+<RadzenDataGrid TItem="Cart" Data="@carts" IsLoading="@loading" AllowPaging="true" PageSize="15" ShowPagingSummary="true"
+                AllowSorting="true" AllowColumnResize="true" ExpandMode="DataGridExpandMode.Multiple" Style="height: 700px;">
+    @* Detail: a second, smaller grid with the cart's product lines. *@
+    <Template Context="cart">
+        <RadzenDataGrid TItem="CartProduct" Data="@cart.Products" AllowSorting="true" class="cart-lines" Density="Density.Compact">
+            <Columns>
+                <RadzenDataGridColumn TItem="CartProduct" Title="" Width="56px" Sortable="false">
+                    <Template Context="l"><RadzenImage Path="@l.Thumbnail" Style="width: 32px; height: 32px; object-fit: cover;" /></Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CartProduct" Property="Title" Title="Product" MinWidth="200px" />
+                <RadzenDataGridColumn TItem="CartProduct" Property="Price" Title="Price" Width="110px" TextAlign="TextAlign.Right" FormatString="{0:N2}" />
+                <RadzenDataGridColumn TItem="CartProduct" Property="Quantity" Title="Qty" Width="70px" TextAlign="TextAlign.Right" />
+                <RadzenDataGridColumn TItem="CartProduct" Property="DiscountPercentage" Title="Discount" Width="100px" TextAlign="TextAlign.Right">
+                    <Template Context="l">
+                        <span class="cell-icon"><RadzenIcon Icon="sell" IconColor="@(l.DiscountPercentage >= 15 ? Colors.Danger : Colors.Base500)" />@l.DiscountPercentage.ToString("N2")%</span>
+                    </Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CartProduct" Property="Total" Title="Total" Width="120px" TextAlign="TextAlign.Right" FormatString="{0:N2}" />
+                <RadzenDataGridColumn TItem="CartProduct" Property="DiscountedTotal" Title="After discount" Width="130px" TextAlign="TextAlign.Right" FormatString="{0:N2}" />
+            </Columns>
+        </RadzenDataGrid>
+    </Template>
+    <Columns>
+        <RadzenDataGridColumn TItem="Cart" Property="Id" Title="Cart" Width="80px">
+            <Template Context="c"><span class="cell-icon"><RadzenIcon Icon="shopping_cart" IconColor="@Colors.Primary" />#@c.Id</span></Template>
+            <FooterTemplate><b>@carts.Count carts</b></FooterTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="UserName" Title="Owner" MinWidth="180px">
+            <Template Context="c"><span class="cell-icon"><RadzenIcon Icon="person" />@c.UserName</span></Template>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="TotalProducts" Title="Products" Width="100px" TextAlign="TextAlign.Right">
+            <FooterTemplate><b>@carts.Sum(c => c.TotalProducts)</b></FooterTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="TotalQuantity" Title="Qty" Width="90px" TextAlign="TextAlign.Right">
+            <FooterTemplate><b>@carts.Sum(c => c.TotalQuantity)</b></FooterTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="Total" Title="Total" Width="140px" TextAlign="TextAlign.Right" FormatString="{0:N2}">
+            <FooterTemplate><b class="footer-total">@carts.Sum(c => c.Total).ToString("N2")</b></FooterTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="Saved" Title="Saved" Width="150px" TextAlign="TextAlign.Right">
+            <Template Context="c">
+                <span class="cell-icon" title="@($"{c.SavedPercent:N2}% of the cart total")">
+                    <RadzenIcon Icon="savings" IconColor="@(c.SavedPercent >= 15 ? Colors.Success : Colors.Base500)" />@c.Saved.ToString("N2")
+                </span>
+            </Template>
+            <FooterTemplate><b>@carts.Sum(c => c.Saved).ToString("N2")</b></FooterTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Cart" Property="DiscountedTotal" Title="After discount" Width="150px" TextAlign="TextAlign.Right" FormatString="{0:N2}">
+            <FooterTemplate><b class="footer-discounted">@carts.Sum(c => c.DiscountedTotal).ToString("N2")</b></FooterTemplate>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private List<Cart> carts = new();
+    private bool loading;
+    private string status = "";
+
+    private bool exporting;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task ExportExcel()
+    {
+        exporting = true;
+        try
+        {
+            await Task.Yield(); // let the busy state render before the work starts
+            await JS.DownloadAsync(ExcelWorkbookBuilder.FileName("carts"), ExcelWorkbookBuilder.Carts(carts));
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Export failed", ex.Message);
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        var started = DateTime.UtcNow;
+        try
+        {
+            carts = await Api.GetAllCartsAsync();
+            status = $"{carts.Count} carts loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+        }
+        catch (Exception ex)
+        {
+            status = "Load failed: " + ex.Message;
+            NotificationService.Notify(NotificationSeverity.Error, "Load failed", ex.Message);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

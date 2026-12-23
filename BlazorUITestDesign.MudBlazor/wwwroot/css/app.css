@@ -1,0 +1,31 @@
+html, body { margin: 0; height: 100%; }
+
+.app-loading { padding: 2rem; font-family: sans-serif; color: #555; }
+
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 10000;
+}
+
+/* Icons inside grid cells and headers (Products page). */
+.cell-icon { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.mud-table-head th { white-space: nowrap; }
+/* Tighter cells for wide grids (Products page), closer to Radzen's spacing. */
+.compact-grid.mud-table .mud-table-row .mud-table-cell,
+.compact-grid.mud-table .mud-table-head .mud-table-cell { padding: 4px 8px; }
+
+/* Recipes card view. */
+.recipe-card { cursor: pointer; height: 100%; transition: box-shadow 0.15s; }
+.recipe-card:hover { box-shadow: var(--mud-elevation-8); }
+.recipe-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recipe-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.85rem; margin-top: 0.25rem; }
+.recipe-dialog ul, .recipe-dialog ol { margin-top: 0.25rem; padding-left: 1.25rem; }
+
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }

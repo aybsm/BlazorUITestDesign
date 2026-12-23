@@ -1,0 +1,133 @@
+@page "/users"
+@inject DummyJsonClient Api
+@inject ISnackbar Snackbar
+
+<PageTitle>Users</PageTitle>
+
+<MudText Typo="Typo.h5">Users - master-detail rows</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    Server-side paging, sorting and search (dummyjson users/search). Click the arrow at the start of a row to see the address and company.
+    Only harmless columns are requested: the API's fake password, SSN, bank and IP fields are never downloaded.
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudTextField T="string" @bind-Value="search" Placeholder="Search users" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true"
+                  DebounceInterval="400" OnDebounceIntervalElapsed="OnSearch" Style="width: 320px;" />
+    <MudText Typo="Typo.caption">@status</MudText>
+</MudStack>
+
+<MudDataGrid @ref="grid" T="UserDetail" ServerData="LoadServerData" Hover="true" Dense="true" Elevation="1"
+             SortMode="SortMode.Single" Height="680px" FixedHeader="true" RowsPerPage="10" Class="compact-grid"
+             ChildRowContent="@UserDetailRow">
+    <Columns>
+        @* HierarchyColumn = the expand arrow; the detail is UserDetailRow in @code. *@
+        <HierarchyColumn T="UserDetail" />
+        <PropertyColumn Property="x => x.Id" Title="Id" HeaderStyle="width: 56px;" />
+        <TemplateColumn Title="" Sortable="false" HeaderStyle="width: 52px;">
+            <CellTemplate><MudAvatar Size="Size.Small"><MudImage Src="@context.Item.Image" Alt="@context.Item.FullName" /></MudAvatar></CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.FirstName" Title="Name">
+            <CellTemplate>
+                <span class="cell-icon" title="@context.Item.Gender">
+                    <MudIcon Icon="@(context.Item.Gender == "female" ? Icons.Material.Filled.Female : Icons.Material.Filled.Male)" Size="Size.Small"
+                             Style="@($"color: {(context.Item.Gender == "female" ? "#d81b60" : "var(--mud-palette-info)")};")" />@context.Item.FullName
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Age" Title="Age" HeaderStyle="width: 70px;" />
+        <PropertyColumn Property="x => x.Email" Title="Email"
+                        CellStyle="max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            <CellTemplate><span title="@context.Item.Email">@context.Item.Email</span></CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Phone" Title="Phone" HeaderStyle="width: 160px;" CellStyle="white-space: nowrap;" />
+        <PropertyColumn Property="x => x.Role" Title="Role" HeaderStyle="width: 130px;">
+            <CellTemplate>
+                <span class="cell-icon role-@context.Item.Role">
+                    <MudIcon Icon="@RoleIcon(context.Item.Role)" Size="Size.Small" Color="@RoleColor(context.Item.Role)" />@context.Item.Role
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="Country" Sortable="false" HeaderStyle="width: 140px;">
+            <CellTemplate>@context.Item.Address?.Country</CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="UserDetail" PageSizeOptions="@(new[] { 10, 20, 50 })" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<UserDetail> grid = default!;
+    private string? search;
+    private string status = "";
+
+    // Row detail. Written here instead of as <ChildRowContent> markup: for that element the Razor generator emits
+    // "MudBlazor.CellContext<T>" without global::, which resolves to this project's BlazorUITestDesign.MudBlazor
+    // namespace and fails to compile. Declaring the type ourselves avoids it.
+    private RenderFragment<CellContext<UserDetail>> UserDetailRow => ctx =>
+        @<MudGrid Spacing="3" Class="pa-3 user-detail">
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.subtitle2" Class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Home" Size="Size.Small" />Address</MudText>
+                <div>@ctx.Item.Address?.Street</div>
+                <div>@ctx.Item.Address?.City, @ctx.Item.Address?.State @ctx.Item.Address?.PostalCode</div>
+                <div>@ctx.Item.Address?.Country</div>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.subtitle2" Class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" />Company</MudText>
+                <div><b>@ctx.Item.Company?.Name</b></div>
+                <div>@ctx.Item.Company?.Title</div>
+                <div>@ctx.Item.Company?.Department department</div>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.subtitle2" Class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Cake" Size="Size.Small" />Personal</MudText>
+                <div>Born @ctx.Item.BirthDate (age @ctx.Item.Age)</div>
+                <div class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Mail" Size="Size.Small" />@ctx.Item.Email</div>
+                <div class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Call" Size="Size.Small" />@ctx.Item.Phone</div>
+            </MudItem>
+        </MudGrid>;
+
+    private async Task<GridData<UserDetail>> LoadServerData(GridState<UserDetail> state, CancellationToken ct)
+    {
+        var started = DateTime.UtcNow;
+        try
+        {
+            var sort = state.SortDefinitions.FirstOrDefault();
+            var prop = sort?.SortBy;
+            var sortBy = string.IsNullOrEmpty(prop) ? null : char.ToLowerInvariant(prop[0]) + prop[1..];
+            var page = await Api.GetUsersAsync(state.Page * state.PageSize, state.PageSize, sortBy, sort?.Descending ?? false, search, ct);
+            status = $"{page.Items.Count} rows of {page.Total} loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+            await InvokeAsync(StateHasChanged);
+            return new GridData<UserDetail> { Items = page.Items, TotalItems = page.Total };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            status = "Load failed: " + ex.Message;
+            Snackbar.Add("Load failed: " + ex.Message, Severity.Error);
+            return new GridData<UserDetail> { Items = Array.Empty<UserDetail>(), TotalItems = 0 };
+        }
+    }
+
+    private async Task OnSearch(string _)
+    {
+        // A new search always starts on page 1.
+        if (grid.CurrentPage != 0)
+            grid.NavigateTo(Page.First);
+        else
+            await grid.ReloadServerData();
+    }
+
+    private static string RoleIcon(string role) => role switch
+    {
+        "admin" => Icons.Material.Filled.AdminPanelSettings,
+        "moderator" => Icons.Material.Filled.VerifiedUser,
+        _ => Icons.Material.Filled.Person,
+    };
+
+    private static Color RoleColor(string role) => role switch
+    {
+        "admin" => Color.Error,
+        "moderator" => Color.Warning,
+        _ => Color.Default,
+    };
+}

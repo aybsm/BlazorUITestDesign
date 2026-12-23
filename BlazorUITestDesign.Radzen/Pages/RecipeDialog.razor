@@ -1,0 +1,44 @@
+@inject DialogService DialogService
+
+<RadzenRow Gap="1rem" class="recipe-dialog">
+    <RadzenColumn Size="12" SizeMD="5">
+        <RadzenImage Path="@Recipe.Image" Style="width: 100%; border-radius: 6px;" AlternateText="@Recipe.Name" />
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="0.35rem" Wrap="FlexWrap.Wrap" class="rz-mt-2">
+            <RadzenBadge BadgeStyle="@(Recipe.Difficulty == "Easy" ? BadgeStyle.Success : BadgeStyle.Warning)" Text="@Recipe.Difficulty" />
+            <RadzenBadge BadgeStyle="BadgeStyle.Light" Text="@Recipe.Cuisine" />
+            @foreach (var t in Recipe.Tags)
+            {
+                <RadzenBadge BadgeStyle="BadgeStyle.Info" IsPill="true" Text="@t" />
+            }
+        </RadzenStack>
+        <div class="recipe-meta rz-mt-2">
+            <span class="cell-icon"><RadzenIcon Icon="timer" />Prep @Recipe.PrepTimeMinutes min</span>
+            <span class="cell-icon"><RadzenIcon Icon="outdoor_grill" />Cook @Recipe.CookTimeMinutes min</span>
+            <span class="cell-icon"><RadzenIcon Icon="group" />@Recipe.Servings servings</span>
+            <span class="cell-icon"><RadzenIcon Icon="local_fire_department" IconColor="@Colors.Warning" />@Recipe.CaloriesPerServing kcal</span>
+        </div>
+    </RadzenColumn>
+    <RadzenColumn Size="12" SizeMD="7">
+        <RadzenText TextStyle="TextStyle.Subtitle1"><RadzenIcon Icon="shopping_basket" /> Ingredients (@Recipe.Ingredients.Count)</RadzenText>
+        <ul class="ingredients">
+            @foreach (var i in Recipe.Ingredients)
+            {
+                <li>@i</li>
+            }
+        </ul>
+        <RadzenText TextStyle="TextStyle.Subtitle1"><RadzenIcon Icon="format_list_numbered" /> Steps (@Recipe.Instructions.Count)</RadzenText>
+        <ol class="steps">
+            @foreach (var s in Recipe.Instructions)
+            {
+                <li>@s</li>
+            }
+        </ol>
+    </RadzenColumn>
+</RadzenRow>
+<RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" class="rz-mt-2">
+    <RadzenButton Text="Close" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close())" />
+</RadzenStack>
+
+@code {
+    [Parameter] public Recipe Recipe { get; set; } = default!;
+}

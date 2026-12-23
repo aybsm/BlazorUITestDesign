@@ -1,0 +1,45 @@
+@inject DialogService DialogService
+
+<RadzenTemplateForm TItem="Product" Data="@Product" Submit="@OnSubmit">
+    <RadzenStack Gap="0.75rem">
+        <RadzenStack Gap="0.25rem">
+            <RadzenLabel Text="Title" Component="Title" />
+            <RadzenTextBox Name="Title" @bind-Value="Product.Title" Style="width: 100%;" />
+            <RadzenRequiredValidator Component="Title" Text="Title is required" Popup="false" />
+        </RadzenStack>
+        <RadzenStack Gap="0.25rem">
+            <RadzenLabel Text="Description" Component="Description" />
+            <RadzenTextArea Name="Description" @bind-Value="Product.Description" Rows="3" Style="width: 100%;" />
+        </RadzenStack>
+        <RadzenStack Gap="0.25rem">
+            <RadzenLabel Text="Category" Component="Category" />
+            <RadzenDropDown Name="Category" Data="@Categories" @bind-Value="Product.Category" AllowFiltering="true" Style="width: 100%;" />
+            <RadzenRequiredValidator Component="Category" Text="Category is required" Popup="false" />
+        </RadzenStack>
+        <RadzenRow Gap="0.75rem">
+            <RadzenColumn Size="4">
+                <RadzenLabel Text="Price" Component="Price" />
+                <RadzenNumeric TValue="decimal" Name="Price" @bind-Value="Product.Price" Min="0" Format="N2" Style="width: 100%;" />
+            </RadzenColumn>
+            <RadzenColumn Size="4">
+                <RadzenLabel Text="Stock" Component="Stock" />
+                <RadzenNumeric TValue="int" Name="Stock" @bind-Value="Product.Stock" Min="0" Style="width: 100%;" />
+            </RadzenColumn>
+            <RadzenColumn Size="4">
+                <RadzenLabel Text="Rating (0-5)" Component="Rating" />
+                <RadzenNumeric TValue="decimal" Name="Rating" @bind-Value="Product.Rating" Min="0" Max="5" Format="N2" Style="width: 100%;" />
+            </RadzenColumn>
+        </RadzenRow>
+        <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.5rem">
+            <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" ButtonType="ButtonType.Button" Click="@(() => DialogService.Close(null))" />
+            <RadzenButton Text="Save" ButtonType="ButtonType.Submit" />
+        </RadzenStack>
+    </RadzenStack>
+</RadzenTemplateForm>
+
+@code {
+    [Parameter] public Product Product { get; set; } = new();
+    [Parameter] public IEnumerable<string> Categories { get; set; } = Array.Empty<string>();
+
+    private void OnSubmit(Product value) => DialogService.Close(value);
+}

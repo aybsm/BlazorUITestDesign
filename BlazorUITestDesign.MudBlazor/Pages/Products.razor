@@ -1,0 +1,219 @@
+@page "/products"
+@inject DummyJsonClient Api
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<PageTitle>Products</PageTitle>
+
+<MudText Typo="Typo.h5" GutterBottom="true">Products</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+    <MudTextField T="string" @bind-Value="search" Placeholder="Search products" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true"
+                  DebounceInterval="400" OnDebounceIntervalElapsed="OnSearchChanged" Style="width: 320px;" />
+    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Add" OnClick="NewProduct">New product</MudButton>
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ViewColumn" OnClick="@(e => grid.ShowColumnsPanel(e))">Columns</MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel" Disabled="@exporting"
+               title="All products that match the search, in the current sort order (not only this page)">@(exporting ? "Exporting..." : "Export Excel")</MudButton>
+    <MudText Typo="Typo.caption">@status</MudText>
+</MudStack>
+
+<MudDataGrid @ref="grid" T="Product" ServerData="LoadServerData" Hover="true" Dense="true" Elevation="1"
+             SortMode="SortMode.Single" Height="640px" FixedHeader="true" RowsPerPage="10" Hideable="true" ShowColumnOptions="false" Class="compact-grid">
+    @* Column layout: Title is one line cut with "..." (full name in the tooltip); Brand starts hidden
+       (show it with the Columns button); Actions sticks to the right edge. *@
+    <Columns>
+        <PropertyColumn Property="x => x.Id" Title="Id" Hideable="false" HeaderStyle="width: 56px;" />
+        <TemplateColumn Title="Image" Sortable="false" Hideable="false" HeaderStyle="width: 60px;">
+            <CellTemplate>
+                <MudImage Src="@context.Item.Thumbnail" Width="40" Height="40" ObjectFit="ObjectFit.Cover" />
+            </CellTemplate>
+        </TemplateColumn>
+        <PropertyColumn Property="x => x.Title" Title="Title" Hideable="false"
+                        CellStyle="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            <CellTemplate><span title="@context.Item.Title">@context.Item.Title</span></CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Category" Title="Category" HeaderStyle="width: 120px;" />
+        <PropertyColumn Property="x => x.Brand" Title="Brand" @bind-Hidden="brandHidden" HeaderStyle="width: 120px;" />
+        <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" HeaderStyle="width: 90px;">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Payments" Size="Size.Small" />Price</span></HeaderTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.DiscountPercentage" Title="Discount" HeaderStyle="width: 100px;">
+            <CellTemplate>
+                <span class="cell-icon" title="@($"Discount {context.Item.DiscountPercentage:N2}%")">
+                    <MudIcon Icon="@Icons.Material.Filled.Sell" Size="Size.Small" Color="@(context.Item.DiscountPercentage >= 15 ? Color.Error : Color.Default)" />@context.Item.DiscountPercentage.ToString("N2")%
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Rating" Title="Rating" HeaderStyle="width: 150px;">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" />Rating</span></HeaderTemplate>
+            <CellTemplate>
+                <span class="cell-icon" title="@($"Rating {context.Item.Rating:N2} of 5")">
+                    <MudRating SelectedValue="@((int)Math.Round(context.Item.Rating))" ReadOnly="true" MaxValue="5" Size="Size.Small" />@context.Item.Rating.ToString("N2")
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.Stock" Title="Stock" HeaderStyle="width: 90px;">
+            <HeaderTemplate><span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" />Stock</span></HeaderTemplate>
+            <CellTemplate>
+                <span class="cell-icon stock-@context.Item.StockLevel.ToString().ToLowerInvariant()" title="@context.Item.StockTooltip">
+                    <MudIcon Icon="@StockIcon(context.Item.StockLevel)" Size="Size.Small" Color="@StockColor(context.Item.StockLevel)" />@context.Item.Stock
+                </span>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.MinimumOrderQuantity" Title="Min order" HeaderStyle="width: 90px;" />
+        <PropertyColumn Property="x => x.AvailabilityStatus" Title="Status" HeaderStyle="width: 120px;">
+            <CellTemplate>
+                <span class="cell-icon"><MudIcon Icon="@Icons.Material.Filled.Circle" Color="@StatusColor(context.Item.AvailabilityStatus)" Style="font-size: 0.8rem;" />@context.Item.AvailabilityStatus</span>
+            </CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="Actions" Sortable="false" Hideable="false" StickyRight="true"
+                        CellStyle="white-space: nowrap;" HeaderStyle="width: 90px;">
+            <CellTemplate>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditProduct(context.Item))" title="Edit" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteProduct(context.Item))" title="Delete" />
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="Product" PageSizeOptions="@(new[] { 5, 10, 20, 50 })" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<Product> grid = default!;
+    private string? search;
+    private string status = "";
+    private bool brandHidden = true;
+    private IReadOnlyList<string> categories = Array.Empty<string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        categories = await Api.GetCategoriesAsync();
+    }
+
+    // Stock compared with the minimum order (rule lives in Product.StockLevel, shared with the Radzen app).
+    private static string StockIcon(StockLevel level) => level switch
+    {
+        StockLevel.Short => Icons.Material.Filled.Block,
+        StockLevel.Tight => Icons.Material.Filled.Warning,
+        _ => Icons.Material.Filled.CheckCircle,
+    };
+
+    private static Color StockColor(StockLevel level) => level switch
+    {
+        StockLevel.Short => Color.Error,
+        StockLevel.Tight => Color.Warning,
+        _ => Color.Success,
+    };
+
+    private static Color StatusColor(string? status) => status switch
+    {
+        "In Stock" => Color.Success,
+        "Low Stock" => Color.Warning,
+        "Out of Stock" => Color.Error,
+        _ => Color.Default,
+    };
+
+    private async Task<GridData<Product>> LoadServerData(GridState<Product> state, CancellationToken ct)
+    {
+        var started = DateTime.UtcNow;
+        try
+        {
+            var sort = state.SortDefinitions.FirstOrDefault();
+            var prop = sort?.SortBy;
+            var sortBy = string.IsNullOrEmpty(prop) ? null : char.ToLowerInvariant(prop[0]) + prop[1..];
+
+            var page = await Api.GetProductsAsync(state.Page * state.PageSize, state.PageSize, sortBy, sort?.Descending ?? false, search, ct);
+            status = $"{page.Items.Count} rows of {page.Total} loaded in {(DateTime.UtcNow - started).TotalMilliseconds:N0} ms";
+            await InvokeAsync(StateHasChanged);
+            return new GridData<Product> { Items = page.Items, TotalItems = page.Total };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            status = "Load failed: " + ex.Message;
+            Snackbar.Add("Load failed: " + ex.Message, Severity.Error);
+            return new GridData<Product> { Items = Array.Empty<Product>(), TotalItems = 0 };
+        }
+    }
+
+    private bool exporting;
+
+    // The grid holds one page; the export asks dummyjson for every matching row (limit=0) with the same search and sort.
+    private async Task ExportExcel()
+    {
+        exporting = true;
+        try
+        {
+            var sort = grid.SortDefinitions.Values.FirstOrDefault();
+            var prop = sort?.SortBy;
+            var sortBy = string.IsNullOrEmpty(prop) ? null : char.ToLowerInvariant(prop[0]) + prop[1..];
+            var all = await Api.GetProductsAsync(0, 0, sortBy, sort?.Descending ?? false, search);
+            await JS.DownloadAsync(ExcelWorkbookBuilder.FileName("products"), ExcelWorkbookBuilder.Products(all.Items));
+            Snackbar.Add($"Exported {all.Items.Count} products", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Export failed: " + ex.Message, Severity.Error);
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
+
+    private async Task OnSearchChanged(string _)
+    {
+        // A new search always starts on page 1.
+        if (grid.CurrentPage != 0)
+            grid.NavigateTo(Page.First); // reloads server data for page 1
+        else
+            await grid.ReloadServerData();
+    }
+
+    private Task NewProduct() => OpenEditor(new Product { Category = categories.FirstOrDefault() ?? "" }, "New product");
+
+    private Task EditProduct(Product p) => OpenEditor(p.Clone(), $"Edit product #{p.Id}");
+
+    private async Task OpenEditor(Product product, string title)
+    {
+        var parameters = new DialogParameters<ProductEditDialog>
+        {
+            { x => x.Product, product },
+            { x => x.Categories, categories }
+        };
+        var dialog = await DialogService.ShowAsync<ProductEditDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false, Data: Product edited })
+        {
+            try
+            {
+                var saved = await Api.SaveAsync(edited);
+                Snackbar.Add($"Saved (simulated) #{saved.Id} {saved.Title} - dummyjson does not store changes.", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add("Save failed: " + ex.Message, Severity.Error);
+            }
+        }
+    }
+
+    private async Task DeleteProduct(Product p)
+    {
+        var yes = await DialogService.ShowMessageBoxAsync("Confirm delete", $"Delete \"{p.Title}\"?", yesText: "Delete", cancelText: "Cancel");
+        if (yes != true) return;
+
+        try
+        {
+            await Api.DeleteAsync(p.Id);
+            Snackbar.Add($"Deleted (simulated) #{p.Id} - the row stays because dummyjson only pretends.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Delete failed: " + ex.Message, Severity.Error);
+        }
+    }
+}

@@ -1,0 +1,39 @@
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="form" Spacing="2">
+            <MudTextField @bind-Value="Product.Title" Label="Title" Required="true" RequiredError="Title is required" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="Product.Description" Label="Description" Lines="3" Variant="Variant.Outlined" />
+            <MudSelect T="string" @bind-Value="Product.Category" Label="Category" Required="true" RequiredError="Category is required" Variant="Variant.Outlined">
+                @foreach (var c in Categories)
+                {
+                    <MudSelectItem T="string" Value="@c">@c</MudSelectItem>
+                }
+            </MudSelect>
+            <MudGrid Spacing="2">
+                <MudItem xs="4"><MudNumericField @bind-Value="Product.Price" Label="Price" Min="0m" Format="N2" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="4"><MudNumericField @bind-Value="Product.Stock" Label="Stock" Min="0" Variant="Variant.Outlined" /></MudItem>
+                <MudItem xs="4"><MudNumericField @bind-Value="Product.Rating" Label="Rating (0-5)" Min="0m" Max="5m" Format="N2" Variant="Variant.Outlined" /></MudItem>
+            </MudGrid>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Product Product { get; set; } = new();
+    [Parameter] public IEnumerable<string> Categories { get; set; } = Array.Empty<string>();
+
+    private MudForm form = default!;
+
+    private async Task Save()
+    {
+        await form.ValidateAsync();
+        if (form.IsValid) MudDialog.Close(DialogResult.Ok(Product));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

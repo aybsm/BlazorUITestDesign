@@ -1,0 +1,406 @@
+﻿@page "/"
+@inject DashboardService Dashboard
+
+<PageTitle>Dashboard</PageTitle>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap" Gap="1rem" class="rz-mb-4">
+    <RadzenStack Gap="0">
+        <RadzenText TextStyle="TextStyle.H4" class="rz-m-0">Dashboard</RadzenText>
+        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0" Style="opacity: .75;">
+            6 dummyjson endpoints loaded in parallel. Product widgets follow the filter; orders, users, recipes, posts and todos always show all rows.
+        </RadzenText>
+    </RadzenStack>
+    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" Wrap="FlexWrap.Wrap">
+        <RadzenDropDown TValue="IEnumerable<string>" Data="@allCategories" @bind-Value="selectedCategories" @bind-Value:after="Recompute"
+                        Multiple="true" Chips="true" AllowClear="true" AllowFiltering="true" MaxSelectedLabels="3"
+                        Placeholder="All categories" Style="width: 340px;" />
+        <RadzenStack Gap="0.6rem" Style="width: 170px;">
+            <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">Min rating: <b>@minRating.ToString("0.0")</b></RadzenText>
+            <RadzenSlider TValue="double" @bind-Value="minRating" @bind-Value:after="Recompute" Min="0" Max="5" Step="0.5" Style="width: 100%;" />
+        </RadzenStack>
+        <RadzenButton Icon="restart_alt" Text="Reset" ButtonStyle="ButtonStyle.Light" Click="ResetFilter" />
+        <RadzenButton Icon="refresh" Text="Reload" ButtonStyle="ButtonStyle.Primary" Click="@(() => Load(forceRefresh: true))" IsBusy="@loading" />
+    </RadzenStack>
+</RadzenStack>
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" class="rz-mb-3">@error</RadzenAlert>
+}
+
+@if (view is null)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    <RadzenText TextStyle="TextStyle.Body2" class="rz-mt-2">Loading 6 endpoints...</RadzenText>
+}
+else
+{
+    @* ---------- KPI row 1: products (filtered) ---------- *@
+    <RadzenText TextStyle="TextStyle.Overline" class="rz-mb-1">Products @(FilterLabel)</RadzenText>
+    <RadzenRow Gap="1rem" class="rz-mb-3">
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Products" Value="@view.ProductCount.ToString("N0")" Icon="inventory_2" Color="var(--rz-primary)" Note="@($"in {view.Categories.Count} categories")" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Units in stock" Value="@view.TotalStock.ToString("N0")" Icon="warehouse" Color="var(--rz-info)" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="3"><KpiCard Title="Inventory value" Value="@Money(view.InventoryValue)" Icon="payments" Color="var(--rz-success)" Note="price x stock" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Avg rating" Value="@view.AvgRating.ToString("0.00")" Icon="star" Color="var(--rz-warning)" Note="out of 5" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="3"><KpiCard Title="Low stock" Value="@view.LowStockCount.ToString("N0")" Icon="error" Color="var(--rz-danger)" Note="products with stock below 10" /></RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- KPI row 2: orders, users, todos (all rows) ---------- *@
+    <RadzenText TextStyle="TextStyle.Overline" class="rz-mb-1">Orders, users, tasks (all rows)</RadzenText>
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Orders" Value="@view.OrderCount.ToString("N0")" Icon="shopping_cart" Color="var(--rz-primary)" Note="carts" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="3"><KpiCard Title="Revenue" Value="@Money(view.Revenue)" Icon="trending_up" Color="var(--rz-success)" Note="before discount" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Discount given" Value="@Money(view.DiscountGiven)" Icon="sell" Color="var(--rz-danger)" Note="@($"{(view.Revenue == 0 ? 0 : 100 * view.DiscountGiven / view.Revenue):0.0}% of revenue")" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Avg order" Value="@Money(view.AvgOrderValue)" Icon="receipt_long" Color="var(--rz-info)" Note="after discount" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="1"><KpiCard Title="Users" Value="@view.UserCount.ToString("N0")" Icon="group" Color="var(--rz-secondary)" /></RadzenColumn>
+        <RadzenColumn Size="12" SizeSM="6" SizeLG="2"><KpiCard Title="Tasks done" Value="@($"{view.TodoDonePercent:0.0}%")" Icon="task_alt" Color="var(--rz-success)" Note="@($"{view.TodoDone} of {view.TodoTotal} todos")" /></RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Charts: inventory + stock status ---------- *@
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeLG="8">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Inventory value by category (thousands, top 10)</RadzenText>
+                <RadzenChart Style="height: 330px;">
+                    <RadzenColumnSeries Data="@view.InventoryByCategory" CategoryProperty="Label" ValueProperty="Value" Title="Inventory (k)">
+                        <RadzenSeriesDataLabels Visible="true" />
+                    </RadzenColumnSeries>
+                    <RadzenColumnOptions Radius="4" />
+                    <RadzenValueAxis><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Stock status</RadzenText>
+                <RadzenChart Style="height: 330px;">
+                    <RadzenDonutSeries Data="@view.StockStatus" CategoryProperty="Label" ValueProperty="Value" Title="Products">
+                        <TitleTemplate>
+                            <div class="rz-donut-content">
+                                <div style="font-size: 1.6rem; font-weight: 600;">@view.ProductCount</div>
+                                <div>products</div>
+                            </div>
+                        </TitleTemplate>
+                    </RadzenDonutSeries>
+                    <RadzenLegend Position="LegendPosition.Bottom" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Charts: revenue trend + order value distribution ---------- *@
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeLG="8">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Revenue per 20 carts: before vs after discount</RadzenText>
+                <RadzenChart Style="height: 330px;">
+                    <RadzenAreaSeries Data="@view.RevenueByCartBatch" CategoryProperty="Label" ValueProperty="First" Title="Before discount" Smooth="true" />
+                    <RadzenLineSeries Data="@view.RevenueByCartBatch" CategoryProperty="Label" ValueProperty="Second" Title="After discount" Smooth="true" StrokeWidth="3">
+                        <RadzenMarkers MarkerType="MarkerType.Circle" />
+                    </RadzenLineSeries>
+                    <RadzenValueAxis Formatter="@(v => (Convert.ToDouble(v) / 1000).ToString("0") + "k")"><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenLegend Position="LegendPosition.Top" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Orders by value</RadzenText>
+                <RadzenChart Style="height: 330px;">
+                    <RadzenBarSeries Data="@view.OrderValueBuckets" CategoryProperty="Label" ValueProperty="Value" Title="Orders">
+                        <RadzenSeriesDataLabels Visible="true" />
+                    </RadzenBarSeries>
+                    <RadzenBarOptions Radius="4" />
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Users + tasks ---------- *@
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeMD="6" SizeLG="3">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Users by gender</RadzenText>
+                <RadzenChart Style="height: 260px;">
+                    <RadzenPieSeries Data="@view.UsersByGender" CategoryProperty="Label" ValueProperty="Value" Title="Users" />
+                    <RadzenLegend Position="LegendPosition.Bottom" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="6" SizeLG="3">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Users by age</RadzenText>
+                <RadzenChart Style="height: 260px;">
+                    <RadzenColumnSeries Data="@view.UsersByAge" CategoryProperty="Label" ValueProperty="Value" Title="Users" Fill="var(--rz-series-3)">
+                        <RadzenSeriesDataLabels Visible="true" />
+                    </RadzenColumnSeries>
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="6" SizeLG="3">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Users by role</RadzenText>
+                <RadzenStack Gap="0.75rem" class="rz-mt-4">
+                    @foreach (var r in view.UsersByRole)
+                    {
+                        var pct = view.UserCount == 0 ? 0 : 100.0 * r.Value / view.UserCount;
+                        <RadzenStack Gap="0.15rem">
+                            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween">
+                                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">@r.Label</RadzenText>
+                                <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0"><b>@r.Value</b> (@pct.ToString("0.0")%)</RadzenText>
+                            </RadzenStack>
+                            <RadzenProgressBar Value="@pct" ShowValue="false" Style="height: 8px;" />
+                        </RadzenStack>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeMD="6" SizeLG="3">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Tasks completed</RadzenText>
+                <RadzenArcGauge Style="width: 100%; height: 220px;">
+                    <RadzenArcGaugeScale Step="25" Min="0" Max="100" MinorStep="5" Radius="1.15" TickPosition="GaugeTickPosition.Inside" Y="0.9" Margin="0">
+                        <RadzenArcGaugeScaleValue Value="@view.TodoDonePercent" ShowValue="true">
+                            <Template Context="pointer">
+                                <div style="font-size: 1.6rem; font-weight: 600;">@pointer.Value.ToString("0.0")%</div>
+                            </Template>
+                        </RadzenArcGaugeScaleValue>
+                    </RadzenArcGaugeScale>
+                </RadzenArcGauge>
+                <RadzenText TextStyle="TextStyle.Caption" TextAlign="TextAlign.Center" class="rz-m-0">@view.TodoDone of @view.TodoTotal todos done</RadzenText>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Recipes + rating ---------- *@
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeLG="6">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Recipes by cuisine and difficulty (top 10)</RadzenText>
+                <RadzenChart Style="height: 320px;">
+                    <RadzenStackedColumnSeries Data="@view.RecipesByCuisine" CategoryProperty="Label" ValueProperty="First" Title="Easy" />
+                    <RadzenStackedColumnSeries Data="@view.RecipesByCuisine" CategoryProperty="Label" ValueProperty="Second" Title="Medium" />
+                    <RadzenValueAxis Step="2"><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenLegend Position="LegendPosition.Top" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="6">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Average rating by category (top 10)</RadzenText>
+                <RadzenChart Style="height: 320px;">
+                    <RadzenBarSeries Data="@view.RatingByCategory" CategoryProperty="Label" ValueProperty="Value" Title="Avg rating" Fill="var(--rz-series-5)">
+                        <RadzenSeriesDataLabels Visible="true" />
+                    </RadzenBarSeries>
+                    <RadzenValueAxis Min="0" Max="5" Step="1"><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Top-5 tables ---------- *@
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Top customers (carts joined to users)</RadzenText>
+                <RadzenStack Gap="0.6rem">
+                    @foreach (var c in view.TopCustomers)
+                    {
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem">
+                            <RadzenImage Path="@c.Image" Style="width: 36px; height: 36px; border-radius: 50%;" />
+                            <RadzenStack Gap="0" Style="flex: 1;">
+                                <RadzenText TextStyle="TextStyle.Body1" class="rz-m-0">@c.Name</RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@c.Orders order(s)</RadzenText>
+                            </RadzenStack>
+                            <RadzenBadge BadgeStyle="BadgeStyle.Success" Shade="Shade.Lighter" Text="@Money(c.Spent)" />
+                        </RadzenStack>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Lowest stock @(FilterLabel)</RadzenText>
+                <RadzenStack Gap="0.6rem">
+                    @foreach (var p in view.LowStock)
+                    {
+                        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem">
+                            <RadzenImage Path="@p.Thumbnail" Style="width: 36px; height: 36px; object-fit: cover;" />
+                            <RadzenStack Gap="0" Style="flex: 1;">
+                                <RadzenText TextStyle="TextStyle.Body1" class="rz-m-0">@p.Title</RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@p.Category</RadzenText>
+                            </RadzenStack>
+                            <RadzenBadge BadgeStyle="@(p.Stock == 0 ? BadgeStyle.Danger : BadgeStyle.Warning)" Text="@($"{p.Stock} left")" />
+                        </RadzenStack>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Most viewed posts</RadzenText>
+                <RadzenStack Gap="0.6rem">
+                    @foreach (var p in view.TopPosts)
+                    {
+                        <RadzenStack Gap="0.1rem">
+                            <RadzenText TextStyle="TextStyle.Body1" class="rz-m-0">@p.Title</RadzenText>
+                            <RadzenStack Orientation="Orientation.Horizontal" Gap="0.75rem">
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0"><RadzenIcon Icon="visibility" Style="font-size: 1rem;" /> @p.Views.ToString("N0")</RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0"><RadzenIcon Icon="thumb_up" Style="font-size: 1rem;" /> @p.Reactions.Likes</RadzenText>
+                                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0"><RadzenIcon Icon="thumb_down" Style="font-size: 1rem;" /> @p.Reactions.Dislikes</RadzenText>
+                            </RadzenStack>
+                        </RadzenStack>
+                    }
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    @* ---------- Category summary grid with footer totals ---------- *@
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-4">
+        <RadzenText TextStyle="TextStyle.H6">Category summary @(FilterLabel)</RadzenText>
+        <RadzenDataGrid TItem="CategoryStat" Data="@view.Categories" AllowSorting="true" AllowPaging="true" PageSize="8" Density="Density.Compact">
+            <Columns>
+                <RadzenDataGridColumn TItem="CategoryStat" Property="Category" Title="Category">
+                    <FooterTemplate><b>Total</b></FooterTemplate>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CategoryStat" Property="Count" Title="Products" TextAlign="TextAlign.Right">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.Count)</b></FooterTemplate>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CategoryStat" Property="AvgPrice" Title="Avg price" FormatString="{0:N2}" TextAlign="TextAlign.Right" />
+                <RadzenDataGridColumn TItem="CategoryStat" Property="Stock" Title="Stock" TextAlign="TextAlign.Right">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.Stock).ToString("N0")</b></FooterTemplate>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CategoryStat" Property="InventoryValue" Title="Inventory value" FormatString="{0:N2}" TextAlign="TextAlign.Right">
+                    <FooterTemplate><b>@view.Categories.Sum(c => c.InventoryValue).ToString("N2")</b></FooterTemplate>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="CategoryStat" Property="AvgRating" Title="Avg rating" TextAlign="TextAlign.Right">
+                    <Template Context="c">
+                        <RadzenRating Value="@((int)Math.Round(c.AvgRating))" ReadOnly="true" Stars="5" Style="display: inline-flex;" /> @c.AvgRating.ToString("0.00")
+                    </Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    </RadzenCard>
+
+    @* ---------- Load timings + pages + feature checklist ---------- *@
+    <RadzenRow Gap="1rem">
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Load time per endpoint</RadzenText>
+                <RadzenText TextStyle="TextStyle.Caption">All requests in parallel; wall time <b>@raw!.TotalMilliseconds ms</b>, compute @computeMs ms.</RadzenText>
+                <table style="width: 100%; border-collapse: collapse;">
+                    @foreach (var t in raw!.Timings)
+                    {
+                        <tr style="border-bottom: 1px solid var(--rz-base-300);">
+                            <td style="padding: 4px 0;">@t.Endpoint</td>
+                            <td style="text-align: right;">@t.Rows rows</td>
+                            <td style="text-align: right;">@t.Milliseconds ms</td>
+                            <td style="text-align: right;">
+                                @if (t.Error is null) { <RadzenIcon Icon="check_circle" IconColor="var(--rz-success)" /> }
+                                else { <RadzenIcon Icon="error" IconColor="var(--rz-danger)" title="@t.Error" /> }
+                            </td>
+                        </tr>
+                    }
+                </table>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Test pages</RadzenText>
+                <RadzenStack Gap="0.75rem">
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0"><b>Products</b><br />server paging, sort, search, edit dialog</RadzenText>
+                        <RadzenButton Text="Open" Size="ButtonSize.Small" Click="@(() => Nav.NavigateTo("products"))" />
+                    </RadzenStack>
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0"><b>Products (inline edit)</b><br />edit rows in the grid, Single / Multiple</RadzenText>
+                        <RadzenButton Text="Open" Size="ButtonSize.Small" Click="@(() => Nav.NavigateTo("products-inline"))" />
+                    </RadzenStack>
+                </RadzenStack>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="4">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Features tried</RadzenText>
+                @foreach (var (name, done) in Features)
+                {
+                    <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                        <RadzenIcon Icon="@(done ? "check_circle" : "radio_button_unchecked")" IconColor="@(done ? "var(--rz-success)" : "var(--rz-base-500)")" />
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0" Style="@(done ? "" : "opacity: .6;")">@name</RadzenText>
+                    </RadzenStack>
+                }
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+}
+
+@code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private DashboardRaw? raw;
+    private DashboardView? view;
+    private IReadOnlyList<string> allCategories = Array.Empty<string>();
+    private IEnumerable<string> selectedCategories = Array.Empty<string>();
+    private double minRating;
+    private bool loading;
+    private string? error;
+    private long computeMs;
+
+    private static readonly (string Name, bool Done)[] Features =
+    {
+        ("Server paging, sort, search", true), ("Edit dialog with validation", true), ("Inline edit in the grid", true),
+        ("Dashboard: charts, gauge, KPI cards", true), ("Column filters", true), ("Grouping", true),
+        ("Icons, stars, badges in cells", true), ("Master-detail rows (Users)", true), ("Grid inside a grid (Carts)", true),
+        ("Card view + dialog (Recipes)", true), ("Excel export (ClosedXML)", true),
+    };
+
+    private string FilterLabel =>
+        (selectedCategories.Any() ? $"({selectedCategories.Count()} categories" : "(all categories") + (minRating > 0 ? $", rating >= {minRating:0.0})" : ")");
+
+    // First visit fetches; later visits reuse the cached data. The Reload button forces a fresh fetch.
+    protected override Task OnInitializedAsync() => Load(forceRefresh: false);
+
+    private async Task Load(bool forceRefresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            raw = await Dashboard.LoadAsync(forceRefresh);
+            allCategories = DashboardService.CategoriesOf(raw);
+            var failed = raw.Timings.Where(t => t.Error is not null).Select(t => t.Endpoint).ToList();
+            if (failed.Count > 0) error = "Some endpoints failed: " + string.Join(", ", failed);
+            Recompute();
+        }
+        catch (Exception ex)
+        {
+            error = "Load failed: " + ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Recompute()
+    {
+        if (raw is null) return;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        view = DashboardService.Compute(raw, new DashboardFilter { Categories = selectedCategories.ToList(), MinRating = minRating });
+        computeMs = sw.ElapsedMilliseconds;
+    }
+
+    private void ResetFilter()
+    {
+        selectedCategories = Array.Empty<string>();
+        minRating = 0;
+        Recompute();
+    }
+
+    private static string Money(double v) => v >= 1_000_000 ? $"{v / 1_000_000:0.00}M" : v >= 10_000 ? $"{v / 1000:0.0}k" : v.ToString("N2");
+}

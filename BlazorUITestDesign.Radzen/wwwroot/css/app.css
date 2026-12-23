@@ -1,0 +1,40 @@
+html, body { margin: 0; height: 100%; }
+
+.app-loading { padding: 2rem; font-family: sans-serif; color: #555; }
+
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 10000;
+}
+
+/* Mini sidebar (see MainLayout.razor): keep menu text on one line so it is clipped, not wrapped,
+   while the sidebar width animates. Minimized, hide the scrollbar and fade the text out. */
+.rz-sidebar .rz-navigation-item-link { white-space: nowrap; }
+.rz-sidebar.menu-mini { overflow: hidden; }
+.rz-sidebar .rz-navigation-item-text { transition: opacity 0.15s; }
+.rz-sidebar.menu-mini .rz-navigation-item-text { opacity: 0; }
+
+/* Icons inside grid cells and headers (Products page). */
+.cell-icon, .hdr-icon { display: inline-flex; align-items: center; gap: 0.3rem; }
+.hdr-icon .rzi { font-size: 1rem; }
+.cell-ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-rating { padding: 0; }
+.grid-rating .rzi { font-size: 1rem; }
+
+/* Recipes card view. */
+.recipe-card { width: 250px; cursor: pointer; transition: box-shadow 0.15s; }
+.recipe-card:hover { box-shadow: var(--rz-shadow-4); }
+.recipe-img { width: 100%; height: 150px; object-fit: cover; border-radius: 4px; }
+.recipe-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recipe-meta { display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.85rem; }
+.recipe-meta .rzi { font-size: 1rem; }
+.recipe-dialog ul, .recipe-dialog ol { margin-top: 0.25rem; padding-left: 1.25rem; }
+
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }

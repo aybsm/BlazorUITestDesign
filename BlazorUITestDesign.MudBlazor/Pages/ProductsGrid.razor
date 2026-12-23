@@ -1,0 +1,104 @@
+@page "/products-grid"
+@inject DummyJsonClient Api
+@inject IJSRuntime JS
+
+<PageTitle>Products (filter &amp; group)</PageTitle>
+
+<MudText Typo="Typo.h5" GutterBottom="true">Products - column filters and grouping</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    All 194 products are loaded once; filtering and grouping run in the browser (dummyjson has no per-column filter).
+    Group from a column's menu (three dots) or with the buttons below.
+    Note: footer aggregates cover the rows on the current page; the pager shows the filtered total.
+</MudText>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap" Class="mb-3">
+    <MudText Typo="Typo.subtitle2">FilterMode:</MudText>
+    <MudToggleGroup T="DataGridFilterMode" @bind-Value="filterMode" Color="Color.Primary" SelectionMode="SelectionMode.SingleSelection" Size="Size.Small">
+        <MudToggleItem Value="@DataGridFilterMode.Simple" Text="Simple (panel)" />
+        <MudToggleItem Value="@DataGridFilterMode.ColumnFilterMenu" Text="Column menu" />
+        <MudToggleItem Value="@DataGridFilterMode.ColumnFilterRow" Text="Filter row" />
+    </MudToggleGroup>
+    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => SetGroup(category: true))">Group by Category</MudButton>
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="@(() => SetGroup(category: true, brand: true))">Category + Brand</MudButton>
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ClearAll" OnClick="@(() => SetGroup())">Clear groups</MudButton>
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilters">Clear filters</MudButton>
+    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportExcel"
+               Disabled="@exporting" title="Rows that pass the current filters (all pages)">@(exporting ? "Exporting..." : "Export Excel")</MudButton>
+</MudStack>
+
+@if (products is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudDataGrid @ref="grid" @key="filterMode" T="Product" Items="@products"
+                 Filterable="true" FilterMode="@filterMode" FilterCaseSensitivity="DataGridFilterCaseSensitivity.CaseInsensitive"
+                 Groupable="true" GroupExpanded="true" ShowColumnOptions="true" ShowMenuIcon="true" DragDropColumnReordering="true"
+                 ColumnResizeMode="ResizeMode.Column" SortMode="SortMode.Multiple" Dense="true" Hover="true" Elevation="1"
+                 Height="680px" FixedHeader="true" FixedFooter="true" RowsPerPage="15">
+        <Columns>
+            <PropertyColumn Property="x => x.Id" Title="Id" Groupable="false" />
+            <PropertyColumn Property="x => x.Title" Title="Title" Groupable="false"
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Count, DisplayFormat = "{value} rows on this page" })" />
+            <PropertyColumn Property="x => x.Category" Title="Category" @bind-Grouping="groupCategory" GroupByOrder="0">
+                <GroupTemplate><b>Category: @context.Grouping.Key</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.Brand" Title="Brand" @bind-Grouping="groupBrand" GroupByOrder="1">
+                <GroupTemplate><b>Brand: @(context.Grouping.Key ?? "(empty)")</b> <span style="opacity: .7;">- @context.Grouping.Count() product(s)</span></GroupTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.AvailabilityStatus" Title="Status" />
+            <PropertyColumn Property="x => x.Price" Title="Price" Format="N2" Groupable="false"
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })" />
+            <PropertyColumn Property="x => x.Rating" Title="Rating" Format="N2" Groupable="false"
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Avg, DisplayFormat = "avg {value}", NumberFormat = "N2" })" />
+            <PropertyColumn Property="x => x.Stock" Title="Stock" Groupable="false"
+                            AggregateDefinition="@(new AggregateDefinition<Product> { Type = AggregateType.Sum, DisplayFormat = "sum {value}", NumberFormat = "N0" })" />
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="Product" PageSizeOptions="@(new[] { 15, 30, 60 })" />
+        </PagerContent>
+    </MudDataGrid>
+}
+
+@code {
+    private MudDataGrid<Product> grid = default!;
+    private bool exporting;
+
+    // FilteredItems = every row that passes the filters, across all pages (not only the visible page).
+    private async Task ExportExcel()
+    {
+        exporting = true;
+        try
+        {
+            await Task.Yield(); // let the busy state render before the work starts
+            var rows = (grid?.FilteredItems ?? products ?? Enumerable.Empty<Product>()).ToList();
+            await JS.DownloadAsync(ExcelWorkbookBuilder.FileName("products-filtered"), ExcelWorkbookBuilder.Products(rows));
+        }
+        finally
+        {
+            exporting = false;
+        }
+    }
+    private List<Product>? products;
+    private DataGridFilterMode filterMode = DataGridFilterMode.ColumnFilterMenu;
+    private bool groupCategory;
+    private bool groupBrand;
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = await Api.GetAllProductsAsync();
+    }
+
+    private void SetGroup(bool category = false, bool brand = false)
+    {
+        groupCategory = category;
+        groupBrand = brand;
+    }
+
+    private async Task ClearFilters()
+    {
+        if (grid is null) return;
+        await grid.ClearFiltersAsync();
+    }
+}

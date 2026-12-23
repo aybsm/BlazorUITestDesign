@@ -1,0 +1,40 @@
+﻿@inherits LayoutComponentBase
+
+<RadzenTheme Theme="default" />
+<RadzenComponents />
+
+<RadzenLayout>
+    <RadzenHeader>
+        <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" class="rz-p-2">
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                <RadzenSidebarToggle Click="@(() => menuMini = !menuMini)" title="@(menuMini ? "Expand menu" : "Minimize menu")" />
+                <RadzenText TextStyle="TextStyle.H6" class="rz-m-0">Radzen UI Test</RadzenText>
+                <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">data: dummyjson.com</RadzenText>
+            </RadzenStack>
+            <RadzenAppearanceToggle LightTheme="default" DarkTheme="dark" />
+        </RadzenStack>
+    </RadzenHeader>
+    @* Mini sidebar: the sidebar stays visible; minimized only its width changes (animated by Radzen's CSS)
+       and app.css clips the menu text, the way MudBlazor's mini drawer works. Switching the menu's
+       DisplayStyle instead re-rendered every item mid-animation and made it stutter. *@
+    <RadzenSidebar class="@(menuMini ? "menu-mini" : null)" Style="@(menuMini ? "width: 4rem;" : "width: 250px;")">
+        <RadzenPanelMenu>
+            <RadzenPanelMenuItem Text="Home" Path="" Match="NavLinkMatch.All" Icon="home" title="Home" />
+            <RadzenPanelMenuItem Text="Products" Path="products" Icon="inventory_2" title="Products" />
+            <RadzenPanelMenuItem Text="Products (inline edit)" Path="products-inline" Icon="edit_note" title="Products (inline edit)" />
+            <RadzenPanelMenuItem Text="Products (filter & group)" Path="products-grid" Icon="filter_alt" title="Products (filter & group)" />
+            <RadzenPanelMenuItem Text="Users" Path="users" Icon="group" title="Users" />
+            <RadzenPanelMenuItem Text="Carts" Path="carts" Icon="shopping_cart" title="Carts" />
+            <RadzenPanelMenuItem Text="Recipes" Path="recipes" Icon="restaurant_menu" title="Recipes" />
+        </RadzenPanelMenu>
+    </RadzenSidebar>
+    <RadzenBody>
+        <div class="rz-p-4">
+            @Body
+        </div>
+    </RadzenBody>
+</RadzenLayout>
+
+@code {
+    private bool menuMini;
+}

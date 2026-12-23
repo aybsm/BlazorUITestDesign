@@ -1,0 +1,133 @@
+@page "/products-inline"
+@inject DummyJsonClient Api
+@inject NotificationService NotificationService
+
+<PageTitle>Products (inline edit)</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Products - inline edit in the grid</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-3">
+    Click the pencil on a row: its cells turn into inputs. Save writes to dummyjson (simulated), Cancel restores the old values.
+    "Multiple" lets several rows stay in edit mode at once.
+</RadzenText>
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="1rem" class="rz-mb-3">
+    <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-m-0">EditMode:</RadzenText>
+    <RadzenRadioButtonList TValue="DataGridEditMode" @bind-Value="mode" Change="@(_ => ResetEditing())">
+        <Items>
+            <RadzenRadioButtonListItem Text="Single" Value="DataGridEditMode.Single" />
+            <RadzenRadioButtonListItem Text="Multiple" Value="DataGridEditMode.Multiple" />
+        </Items>
+    </RadzenRadioButtonList>
+    <RadzenButton Text="Add row" Icon="add" ButtonStyle="ButtonStyle.Success" Click="AddRow" />
+    <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">@status</RadzenText>
+</RadzenStack>
+
+<RadzenDataGrid @ref="grid" TItem="Product" Data="@items" EditMode="@mode" RowUpdate="OnRowUpdate" RowCreate="OnRowCreate"
+                AllowPaging="true" PageSize="10" AllowSorting="true" Style="height: 640px;">
+    <Columns>
+        <RadzenDataGridColumn TItem="Product" Property="Id" Title="Id" Width="70px" />
+        <RadzenDataGridColumn TItem="Product" Property="Title" Title="Title" MinWidth="220px">
+            <EditTemplate Context="p">
+                <RadzenTextBox @bind-Value="p.Title" Style="width: 100%;" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Category" Title="Category" Width="190px">
+            <EditTemplate Context="p">
+                <RadzenDropDown Data="@categories" @bind-Value="p.Category" AllowFiltering="true" Style="width: 100%;" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Price" Title="Price" Width="130px" TextAlign="TextAlign.Right" FormatString="{0:N2}">
+            <EditTemplate Context="p">
+                <RadzenNumeric TValue="decimal" @bind-Value="p.Price" Min="0" Format="N2" Style="width: 100%;" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Property="Stock" Title="Stock" Width="110px" TextAlign="TextAlign.Right">
+            <EditTemplate Context="p">
+                <RadzenNumeric TValue="int" @bind-Value="p.Stock" Min="0" Style="width: 100%;" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+        <RadzenDataGridColumn TItem="Product" Title="Actions" Width="130px" Sortable="false" TextAlign="TextAlign.Center">
+            <Template Context="p">
+                <RadzenButton Icon="edit" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" title="Edit" Click="@(() => StartEdit(p))" />
+            </Template>
+            <EditTemplate Context="p">
+                <RadzenButton Icon="check" ButtonStyle="ButtonStyle.Success" Size="ButtonSize.Small" title="Save" Click="@(() => grid.UpdateRow(p))" />
+                <RadzenButton Icon="close" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small" title="Cancel" Click="@(() => CancelEdit(p))" />
+            </EditTemplate>
+        </RadzenDataGridColumn>
+    </Columns>
+</RadzenDataGrid>
+
+@code {
+    private RadzenDataGrid<Product> grid = default!;
+    private List<Product> items = new();
+    private IReadOnlyList<string> categories = Array.Empty<string>();
+    private DataGridEditMode mode = DataGridEditMode.Single;
+    private readonly Dictionary<Product, Product> originals = new();
+    private string status = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var page = await Api.GetProductsAsync(0, 30);
+        items = page.Items.ToList();
+        categories = await Api.GetCategoriesAsync();
+        status = $"{items.Count} products loaded";
+    }
+
+    private async Task StartEdit(Product p)
+    {
+        originals[p] = p.Clone();
+        await grid.EditRow(p);
+    }
+
+    private async Task CancelEdit(Product p)
+    {
+        if (originals.Remove(p, out var original)) p.CopyFrom(original);
+        grid.CancelEditRow(p);
+        await grid.Reload();
+    }
+
+    private void ResetEditing()
+    {
+        foreach (var (p, original) in originals) p.CopyFrom(original);
+        originals.Clear();
+        status = "Edit mode changed, open edits were discarded";
+    }
+
+    private async Task AddRow()
+    {
+        await grid.InsertRow(new Product { Category = categories.FirstOrDefault() ?? "" });
+    }
+
+    private async Task OnRowUpdate(Product p)
+    {
+        originals.Remove(p);
+        try
+        {
+            var saved = await Api.SaveAsync(p);
+            status = $"Saved #{saved.Id} (simulated)";
+            NotificationService.Notify(NotificationSeverity.Success, "Saved (simulated)", $"#{p.Id} {p.Title} - dummyjson does not store changes.");
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Save failed", ex.Message);
+        }
+    }
+
+    private async Task OnRowCreate(Product p)
+    {
+        try
+        {
+            var saved = await Api.SaveAsync(p);
+            p.Id = saved.Id;
+            items.Insert(0, p);
+            status = $"Added #{p.Id} (simulated)";
+            NotificationService.Notify(NotificationSeverity.Success, "Added (simulated)", $"#{p.Id} {p.Title}");
+            await grid.Reload();
+        }
+        catch (Exception ex)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Add failed", ex.Message);
+        }
+    }
+}
