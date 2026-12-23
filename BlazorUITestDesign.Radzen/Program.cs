@@ -12,5 +12,11 @@ builder.Services.AddScoped(sp => new HttpClient());
 builder.Services.AddScoped<DummyJsonClient>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddRadzenComponents();
+// Keeps the picked theme across visits; index.html reads the same cookie name to preload the theme's CSS.
+builder.Services.AddRadzenCookieThemeService(options =>
+{
+    options.Name = "rz-theme";
+    options.Duration = TimeSpan.FromDays(365);
+});
 
 await builder.Build().RunAsync();

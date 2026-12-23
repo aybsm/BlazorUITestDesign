@@ -1,6 +1,14 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject ThemeService ThemeService
+@inject CookieThemeService CookieThemeService
+@inject IJSRuntime JS
 
-<RadzenTheme Theme="default" />
+@* Starts with the theme index.html already preloaded from the cookie, so the first paint does not switch themes.
+   WCAG is NOT passed here: starting RadzenTheme with Wcag=true and turning it off later makes Radzen's setTheme JS
+   remove a link Blazor also owns ("Cannot read properties of null (reading 'removeChild')"). It is switched on
+   after the first render instead (OnAfterRenderAsync); index.html's preloaded WCAG link covers the gap. *@
+<RadzenTheme Theme="@initialTheme" />
 <RadzenComponents />
 
 <RadzenLayout>
@@ -11,7 +19,14 @@
                 <RadzenText TextStyle="TextStyle.H6" class="rz-m-0">Radzen UI Test</RadzenText>
                 <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">data: dummyjson.com</RadzenText>
             </RadzenStack>
-            <RadzenAppearanceToggle LightTheme="default" DarkTheme="dark" />
+            <RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.5rem">
+                <RadzenDropDown TValue="string" Data="@families" TextProperty="Text" ValueProperty="Value" Value="@Family"
+                                Change="@(v => PickFamily((string)v))" Style="width: 140px;" title="Theme" class="theme-picker" />
+                <RadzenCheckBox TValue="bool" Value="@WcagOn" Change="@SetWcag" Name="wcagToggle" />
+                <RadzenLabel Text="High contrast" Component="wcagToggle" class="rz-m-0" title="WCAG high-contrast variant of the theme" />
+                @* Light/dark keeps the chosen theme: Material <-> Material Dark, and so on. *@
+                <RadzenAppearanceToggle LightTheme="@Family" DarkTheme="@DarkOf(Family)" />
+            </RadzenStack>
         </RadzenStack>
     </RadzenHeader>
     @* Mini sidebar: the sidebar stays visible; minimized only its width changes (animated by Radzen's CSS)
@@ -37,4 +52,51 @@
 
 @code {
     private bool menuMini;
+    private string initialTheme = "default";
+    private bool initialWcag;
+
+    // The five free themes in Radzen.Blazor 13.8.1; each has a dark variant ("dark" for Default, "<name>-dark" otherwise).
+    private static readonly (string Text, string Value)[] familyList =
+        { ("Default", "default"), ("Material", "material"), ("Standard", "standard"), ("Software", "software"), ("Humanistic", "humanistic") };
+    private readonly IEnumerable<object> families = familyList.Select(f => new { f.Text, f.Value }).ToList();
+
+    private string Current => ThemeService.Theme ?? initialTheme;
+    // ThemeService.Wcag stays null until someone sets it, so fall back to the value restored at startup.
+    private bool WcagOn => ThemeService.Wcag ?? initialWcag;
+    private bool IsDark => Current == "dark" || Current.EndsWith("-dark");
+    private string Family => Current == "dark" ? "default" : Current.EndsWith("-dark") ? Current[..^5] : Current;
+    private static string DarkOf(string family) => family == "default" ? "dark" : family + "-dark";
+
+    protected override void OnInitialized()
+    {
+        // In-process call is fine in WebAssembly; it only reads the name the preload script picked.
+        if (JS is IJSInProcessRuntime js)
+        {
+            initialTheme = js.Invoke<string>("rzGetInitialTheme");
+            initialWcag = js.Invoke<bool>("rzGetInitialWcag");
+        }
+        ThemeService.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && initialWcag && ThemeService.Wcag != true) ThemeService.SetWcag(true);
+    }
+
+    private void PickFamily(string family) => ThemeService.SetTheme(IsDark ? DarkOf(family) : family);
+
+    private async Task SetWcag(bool on)
+    {
+        ThemeService.SetWcag(on);
+        await JS.InvokeVoidAsync("rzSaveWcag", on);
+    }
+
+    private void OnThemeChanged()
+    {
+        if (ThemeService.Theme != initialTheme || WcagOn != initialWcag)
+            _ = JS.InvokeVoidAsync("rzRemoveThemePreload").AsTask();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => ThemeService.ThemeChanged -= OnThemeChanged;
 }

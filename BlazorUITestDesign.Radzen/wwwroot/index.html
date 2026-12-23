@@ -6,11 +6,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Radzen UI Test</title>
     <base href="/" />
-    <!-- Load the light theme and the icon font up front. <RadzenTheme> only adds its stylesheet after the
-         app starts (about 2 s later), which showed unstyled HTML. Dark mode still works: RadzenTheme's
-         dark-base.css is added later in the document, so it overrides this one. -->
+    <!-- Load the saved theme and the icon font up front. <RadzenTheme> only adds its stylesheet after the
+         app starts (about 2 s later), which showed unstyled HTML. The saved theme comes from the cookie that
+         CookieThemeService writes (name set in Program.cs); MainLayout removes this preload link once the
+         user picks another theme, so two themes never mix. -->
     <link rel="preload" href="_content/Radzen.Blazor/fonts/MaterialSymbolsOutlined.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="_content/Radzen.Blazor/css/default-base.css?v=13.8.1.0" />
+    <script>
+        (function () {
+            var m = document.cookie.match(/(?:^|;\s*)rz-theme=([^;]+)/);
+            var t = m ? decodeURIComponent(m[1]) : 'default';
+            if (!/^[a-z-]+$/.test(t)) t = 'default'; // only plain theme names end up in the URL
+            window.rzInitialTheme = t;
+            // The cookie only holds the theme name, so the high-contrast (WCAG) choice is kept in localStorage.
+            var w = false;
+            try { w = localStorage.getItem('rz-wcag') === '1'; } catch (e) { }
+            window.rzInitialWcag = w;
+            var css = '_content/Radzen.Blazor/css/' + t;
+            document.write('<link id="rz-theme-preload" rel="stylesheet" href="' + css + '-base.css?v=13.8.1.0" />');
+            if (w) document.write('<link id="rz-wcag-preload" rel="stylesheet" href="' + css + '-wcag.css?v=13.8.1.0" />');
+        })();
+        window.rzGetInitialTheme = function () { return window.rzInitialTheme || 'default'; };
+        window.rzGetInitialWcag = function () { return !!window.rzInitialWcag; };
+        window.rzSaveWcag = function (on) { try { localStorage.setItem('rz-wcag', on ? '1' : '0'); } catch (e) { } };
+        window.rzRemoveThemePreload = function () {
+            ['rz-theme-preload', 'rz-wcag-preload'].forEach(function (id) { var l = document.getElementById(id); if (l) l.remove(); });
+        };
+    </script>
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
 </head>
