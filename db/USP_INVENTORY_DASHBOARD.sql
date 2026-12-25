@@ -5,8 +5,9 @@
     Run this script yourself (SSMS) on the target database. It only creates or
     alters the procedure; the procedure itself only reads.
 
-    Schema [Origin] holds the tables copied from production (reference data). The procedure
-    lived in dbo, then Inv; this script removes the Inv copy and creates it in Origin.
+    Schema [Origin] holds the tables copied from production (reference data).
+    The made-up data has its own copy, Inv.USP_INVENTORY_DASHBOARD (db/fake/), which this
+    script leaves alone.
 
     Parameters
         @Date     snapshot date (Origin.WMS_FILE_SOH_BARCODE.[Date]); required
@@ -34,8 +35,6 @@
 */
 IF SCHEMA_ID(N'Origin') IS NULL
     EXEC (N'CREATE SCHEMA Origin AUTHORIZATION dbo;');
-GO
-DROP PROCEDURE IF EXISTS Inv.USP_INVENTORY_DASHBOARD;
 GO
 CREATE OR ALTER PROCEDURE Origin.USP_INVENTORY_DASHBOARD
     @Date    date,

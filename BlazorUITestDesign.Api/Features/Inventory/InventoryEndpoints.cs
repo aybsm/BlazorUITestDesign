@@ -8,6 +8,11 @@ public static class InventoryEndpoints
 {
     public static IServiceCollection AddInventoryFeature(this IServiceCollection services)
     {
+        services.AddOptions<InventoryOptions>()
+            .BindConfiguration(InventoryOptions.Section)
+            .Validate(o => o.IsKnownProcedure(),
+                $"Inventory:Procedure must be {InventoryOptions.FakeProcedure} or {InventoryOptions.OriginProcedure}.")
+            .ValidateOnStart();
         services.AddMemoryCache();
         services.AddScoped<InventoryRepository>();
         services.AddScoped<IInventoryRepository, CachedInventoryRepository>();
@@ -26,7 +31,7 @@ public static class InventoryEndpoints
         group.MapGet("/dashboard", GetDashboard)
             .WithName("GetInventoryDashboard")
             .WithSummary("Inventory dashboard for one SOH snapshot date")
-            .WithDescription("Runs Origin.USP_INVENTORY_DASHBOARD once. Past dates are cached for 6 hours; add refresh=true to skip the cache. " +
+            .WithDescription("Runs the dashboard procedure (Inventory:Procedure, default the made-up data) once. Past dates are cached for 6 hours; add refresh=true to skip the cache. " +
                              "chamber (e.g. 07 or M1) adds the location map of that chamber.")
             // Problems raised outside the handler (exception handler) are not visible to the generator: list them.
             .ProducesProblem(StatusCodes.Status404NotFound)

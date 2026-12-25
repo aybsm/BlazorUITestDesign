@@ -3,18 +3,24 @@ using System.Diagnostics;
 using BlazorUITestDesign.Api.Infrastructure;
 using BlazorUITestDesign.Models;
 using Dapper;
+using Microsoft.Extensions.Options;
 
 namespace BlazorUITestDesign.Api.Features.Inventory;
 
-/// <summary>Dapper implementation: one call to Origin.USP_INVENTORY_DASHBOARD (read-only), result sets read in order.</summary>
-public sealed class InventoryRepository(IDbConnectionFactory db, ILogger<InventoryRepository> log) : IInventoryRepository
+/// <summary>
+/// Dapper implementation: one call to the dashboard procedure named in Inventory:Procedure
+/// (Inv.USP_INVENTORY_DASHBOARD by default, or Origin.USP_INVENTORY_DASHBOARD), read-only, result sets read in order.
+/// </summary>
+public sealed class InventoryRepository(IDbConnectionFactory db, IOptions<InventoryOptions> options, ILogger<InventoryRepository> log)
+    : IInventoryRepository
 {
     public async Task<InventoryDashboard> GetDashboardAsync(InventoryDashboardQuery query, CancellationToken ct)
     {
+        var procedure = options.Value.Procedure;
         var sw = Stopwatch.StartNew();
         await using var conn = await db.OpenAsync(ct);
         var cmd = new CommandDefinition(
-            "Origin.USP_INVENTORY_DASHBOARD",
+            procedure,
             new { query.Date, query.Chamber, query.Days },
             commandType: CommandType.StoredProcedure,
             commandTimeout: 180,
@@ -35,8 +41,8 @@ public sealed class InventoryRepository(IDbConnectionFactory db, ILogger<Invento
         data.DbMilliseconds = (int)sw.ElapsedMilliseconds;
         data.LoadedAtUtc = DateTime.UtcNow;
 
-        log.LogInformation("USP_INVENTORY_DASHBOARD {Date:yyyy-MM-dd} chamber={Chamber} days={Days}: {Ms} ms",
-            query.Date, query.Chamber ?? "-", query.Days, data.DbMilliseconds);
+        log.LogInformation("{Procedure} {Date:yyyy-MM-dd} chamber={Chamber} days={Days}: {Ms} ms",
+            procedure, query.Date, query.Chamber ?? "-", query.Days, data.DbMilliseconds);
         return data;
     }
 }

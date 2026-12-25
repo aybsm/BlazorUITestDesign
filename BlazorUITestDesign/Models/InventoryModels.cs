@@ -1,6 +1,6 @@
 namespace BlazorUITestDesign.Models;
 
-// Shapes of Origin.USP_INVENTORY_DASHBOARD's result sets (see db/USP_INVENTORY_DASHBOARD.sql).
+// Shapes of USP_INVENTORY_DASHBOARD's result sets (Inv. made-up data or Origin. copies; see db/USP_INVENTORY_DASHBOARD.sql).
 // Property names match the SP's column names, so Dapper maps them by name.
 // Result set 8 (weight issues per product) is not used: the dashboard stays at pallet level.
 
