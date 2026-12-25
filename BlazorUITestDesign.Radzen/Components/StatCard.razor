@@ -1,0 +1,26 @@
+@* Grafana-style stat: title top left, a big number coloured by threshold, the trend drawn behind it. *@
+<div class="stat-card" title="@Info">
+    <div class="stat-title">
+        @Title
+        @if (Info is not null)
+        {
+            <RadzenIcon Icon="info" class="stat-info" />
+        }
+    </div>
+    <div class="stat-value" style="color: @ValueColor;">@Value</div>
+    @if (Sub is not null)
+    {
+        <div class="stat-sub">@Sub</div>
+    }
+    <Sparkline Values="@Trend" Color="@ValueColor" Title="@TrendTitle" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+    [Parameter] public string? Sub { get; set; }
+    [Parameter] public string? Info { get; set; }
+    [Parameter] public string ValueColor { get; set; } = "var(--rz-primary)";
+    [Parameter] public IReadOnlyList<double>? Trend { get; set; }
+    [Parameter] public string? TrendTitle { get; set; }
+}

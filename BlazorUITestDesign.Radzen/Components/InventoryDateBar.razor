@@ -1,0 +1,46 @@
+@inject InventoryApiClient Api
+@* Date picker shared by the inventory pages: only snapshot dates can be picked (first snapshot .. yesterday). *@
+
+<RadzenStack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" Gap="0.75rem" Wrap="FlexWrap.Wrap" class="rz-mb-3">
+    <RadzenLabel Text="Snapshot" Component="inventoryDate" class="rz-m-0" />
+    <RadzenDatePicker TValue="DateTime" Name="inventoryDate" Value="@Api.SelectedDate" Change="@OnDate"
+                      Min="@Api.FirstDate" Max="@Api.LastDate" DateFormat="yyyy-MM-dd" AllowInput="false"
+                      Disabled="@Loading" Style="width: 150px;" />
+    <RadzenButton Icon="chevron_left" ButtonStyle="ButtonStyle.Base" Size="ButtonSize.Small" title="Previous day"
+                  Disabled="@(Loading || Api.SelectedDate <= Api.FirstDate)" Click="@(() => Step(-1))" />
+    <RadzenButton Icon="chevron_right" ButtonStyle="ButtonStyle.Base" Size="ButtonSize.Small" title="Next day"
+                  Disabled="@(Loading || Api.SelectedDate >= Api.LastDate)" Click="@(() => Step(1))" />
+    <RadzenButton Icon="refresh" Text="Reload" ButtonStyle="ButtonStyle.Light" Size="ButtonSize.Small"
+                  title="Ask the database again (skips the cache)" Disabled="@Loading" Click="@(() => Reload.InvokeAsync())" />
+    @ChildContent
+    @if (Data is not null && !Loading)
+    {
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+            database @((Data.DbMilliseconds / 1000.0).ToString("0.0")) s · loaded @Data.LoadedAtUtc.ToLocalTime().ToString("HH:mm")
+        </RadzenText>
+    }
+</RadzenStack>
+
+@code {
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public InventoryDashboard? Data { get; set; }
+    [Parameter] public EventCallback DateChanged { get; set; }
+    [Parameter] public EventCallback Reload { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // RadzenDatePicker's Change hands a nullable date even for TValue="DateTime".
+    private async Task OnDate(DateTime? value)
+    {
+        if (value is null) return;
+        Api.SelectedDate = value.Value.Date;
+        await DateChanged.InvokeAsync();
+    }
+
+    private async Task Step(int days)
+    {
+        var next = Api.SelectedDate.AddDays(days);
+        if (next < Api.FirstDate || next > Api.LastDate) return;
+        Api.SelectedDate = next;
+        await DateChanged.InvokeAsync();
+    }
+}

@@ -3,6 +3,9 @@
 @inject ThemeService ThemeService
 @inject CookieThemeService CookieThemeService
 @inject IJSRuntime JS
+@inject JwtAuthStateProvider Auth
+@inject InventoryApiClient Inventory
+@inject NavigationManager Nav
 
 @* Starts with the theme index.html already preloaded from the cookie, so the first paint does not switch themes.
    WCAG is NOT passed here: starting RadzenTheme with Wcag=true and turning it off later makes Radzen's setTheme JS
@@ -26,6 +29,15 @@
                 <RadzenLabel Text="High contrast" Component="wcagToggle" class="rz-m-0" title="WCAG high-contrast variant of the theme" />
                 @* Light/dark keeps the chosen theme: Material <-> Material Dark, and so on. *@
                 <RadzenAppearanceToggle LightTheme="@Family" DarkTheme="@DarkOf(Family)" />
+                @* Signed in to the API (JWT): who, and a sign-out button. Signed out shows nothing here. *@
+                <AuthorizeView>
+                    <Authorized>
+                        <RadzenIcon Icon="account_circle" title="Signed in to the inventory API" />
+                        <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">@context.User.Identity?.Name</RadzenText>
+                        <RadzenButton Icon="logout" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" Size="ButtonSize.Small"
+                                      Click="@SignOut" title="Sign out" />
+                    </Authorized>
+                </AuthorizeView>
             </RadzenStack>
         </RadzenStack>
     </RadzenHeader>
@@ -42,6 +54,11 @@
             <RadzenPanelMenuItem Text="Carts" Path="carts" Icon="shopping_cart" title="Carts" />
             <RadzenPanelMenuItem Text="Recipes" Path="recipes" Icon="restaurant_menu" title="Recipes" />
             <RadzenPanelMenuItem Text="Shipping flow" Path="shipping-flow" Icon="local_shipping" title="Shipping flow" />
+            <RadzenPanelMenuItem Text="Inventory" Icon="warehouse" title="Inventory (own database, via the API)" Expanded="true">
+                <RadzenPanelMenuItem Text="Overview" Path="inventory" Match="NavLinkMatch.All" Icon="dashboard" title="Inventory overview" />
+                <RadzenPanelMenuItem Text="Chamber map" Path="inventory/map" Icon="grid_view" title="Chamber map" />
+                <RadzenPanelMenuItem Text="Data quality" Path="inventory/quality" Icon="fact_check" title="Inventory data quality" />
+            </RadzenPanelMenuItem>
         </RadzenPanelMenu>
     </RadzenSidebar>
     <RadzenBody>
@@ -97,6 +114,13 @@
         if (ThemeService.Theme != initialTheme || WcagOn != initialWcag)
             _ = JS.InvokeVoidAsync("rzRemoveThemePreload").AsTask();
         InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SignOut()
+    {
+        await Auth.SignOutAsync();
+        Inventory.ClearCache(); // the next user should not see answers loaded under the previous sign-in
+        Nav.NavigateTo("login");
     }
 
     public void Dispose() => ThemeService.ThemeChanged -= OnThemeChanged;

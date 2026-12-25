@@ -1,0 +1,142 @@
+@page "/inventory/quality"
+@attribute [Authorize]
+@inject InventoryApiClient Api
+
+<PageTitle>Inventory data quality</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Inventory data quality</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">
+    How far the snapshot can be trusted, per client. Weight is checked per pallet: NetWt is a pallet value repeated on every UID row,
+    so it is compared with the sum of the UIDs' SerialWeight where the UIDs have one.
+</RadzenText>
+
+<InventoryDateBar Loading="@loading" Data="@data" DateChanged="@(() => LoadAsync(false))" Reload="@(() => LoadAsync(true))" />
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false">@error</RadzenAlert>
+}
+else if (loading || data is null)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    <RadzenText TextStyle="TextStyle.Caption">Reading the database. The first load of a date can take about 30 seconds; after that it comes from the cache.</RadzenText>
+}
+else
+{
+    var s = data.Summary;
+    var all = rows.Sum(r => r.Pallets);
+
+    <div class="stat-row rz-mb-4">
+        <StatCard Title="Weight verified" Value="@InventoryLook.Pct(InventoryLook.Percent(Total("VERIFIED"), all))" ValueColor="#2F9E44"
+                  Sub="@($"{Total("VERIFIED"):N0} of {all:N0} pallets: NetWt matches the UIDs' SerialWeight within 5%")" />
+        <StatCard Title="Header weight only" Value="@InventoryLook.Pct(InventoryLook.Percent(Total("HEADER"), all))" ValueColor="#4E79A7"
+                  Sub="@($"{Total("HEADER"):N0} pallets: no SerialWeight, NetWt cannot be checked")" />
+        <StatCard Title="Weight is 0" Value="@InventoryLook.Pct(InventoryLook.Percent(Total("ZERO"), all))"
+                  ValueColor="@(Total("ZERO") > 0 ? "var(--rz-danger)" : "var(--rz-success)")"
+                  Sub="@($"{Total("ZERO"):N0} pallets without any weight")" />
+        <StatCard Title="Weight conflicts" Value="@((Total("MISMATCH") + Total("PARTIAL") + Total("INCONSISTENT")).ToString("N0"))"
+                  ValueColor="var(--rz-warning)"
+                  Sub="@($"{Total("MISMATCH"):N0} mismatch · {Total("PARTIAL"):N0} partial · {Total("INCONSISTENT"):N0} inconsistent")" />
+        <StatCard Title="UIDs without pallet" Value="@s.SerialRowsWithoutPallet.ToString("N0")"
+                  ValueColor="@(s.SerialRowsWithoutPallet > 0 ? "var(--rz-warning)" : "var(--rz-success)")"
+                  Sub="UID rows with an empty PalletID" />
+        <StatCard Title="Locations with 2+ clients" Value="@s.LocationsWithMixedClients.ToString("N0")"
+                  ValueColor="@(s.LocationsWithMixedClients > 0 ? "var(--rz-warning)" : "var(--rz-success)")"
+                  Sub="@($"{s.SerialRowsOutsideMaster:N0} UID rows in locations not in the master")" />
+    </div>
+
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-4">
+        <RadzenText TextStyle="TextStyle.H6">Pallet weight status, top @TopClients clients</RadzenText>
+        <RadzenChart Style="height: 360px;">
+            @foreach (var g in InventoryLook.WeightGroups)
+            {
+                <RadzenStackedColumnSeries Data="@(chart[g.Group])" CategoryProperty="Label" ValueProperty="Value" Title="@g.Label" Fill="@g.Color" />
+            }
+            <RadzenValueAxis><RadzenGridLines Visible="true" /></RadzenValueAxis>
+            <RadzenColumnOptions Radius="2" />
+            <RadzenLegend Position="LegendPosition.Top" />
+        </RadzenChart>
+    </RadzenCard>
+
+    <RadzenCard Variant="Variant.Outlined">
+        <RadzenText TextStyle="TextStyle.H6">Per client</RadzenText>
+        <RadzenDataGrid TItem="ClientRow" Data="@rows" Density="Density.Compact" AllowSorting="true" class="row-hover">
+            <Columns>
+                <RadzenDataGridColumn TItem="ClientRow" Property="Client" Title="Client" Width="120px" />
+                <RadzenDataGridColumn TItem="ClientRow" Property="Pallets" Title="Pallets" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                @foreach (var g in InventoryLook.WeightGroups)
+                {
+                    var key = g.Group;
+                    <RadzenDataGridColumn TItem="ClientRow" Title="@g.Label" TextAlign="TextAlign.Right" Sortable="false">
+                        <Template Context="r">
+                            @{ var pct = r.Share.GetValueOrDefault(key); }
+                            <span style="@(pct >= 20 && key is "ZERO" or "MISMATCH" or "INCONSISTENT" ? "color: var(--rz-danger); font-weight: 600;" : null)">
+                                @(pct == 0 ? "-" : InventoryLook.Pct(pct))
+                            </span>
+                        </Template>
+                    </RadzenDataGridColumn>
+                }
+            </Columns>
+        </RadzenDataGrid>
+    </RadzenCard>
+}
+
+@code {
+    private const int TopClients = 15;
+
+    private InventoryDashboard? data;
+    private string? error;
+    private bool loading;
+
+    private sealed record Point(string Label, double Value);
+    public sealed record ClientRow(string Client, int Pallets, Dictionary<string, double> Share, Dictionary<string, int> Count);
+
+    private List<ClientRow> rows = [];
+    private Dictionary<string, List<Point>> chart = [];
+
+    private int Total(string group) => rows.Sum(r => r.Count.GetValueOrDefault(group));
+
+    protected override Task OnInitializedAsync() => LoadAsync(false);
+
+    private async Task LoadAsync(bool refresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            data = await Api.GetDashboardAsync(Api.SelectedDate, refresh: refresh);
+            Shape(data);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Shape(InventoryDashboard d)
+    {
+        // Pallets per client and status group. A pallet with two products can sit in two groups (rare: 67 on 1 Dec).
+        rows = d.WeightByClient
+            .GroupBy(w => w.ClientId ?? "?")
+            .Select(g =>
+            {
+                var count = InventoryLook.WeightGroups.ToDictionary(
+                    x => x.Group,
+                    x => g.Where(w => InventoryLook.WeightGroupOf(w.WeightStatus) == x.Group).Sum(w => w.Pallets));
+                var total = count.Values.Sum();
+                var share = count.ToDictionary(kv => kv.Key, kv => InventoryLook.Percent(kv.Value, total));
+                return new ClientRow(g.Key, total, share, count);
+            })
+            .OrderByDescending(r => r.Pallets)
+            .ToList();
+
+        var top = rows.Take(TopClients).ToList();
+        chart = InventoryLook.WeightGroups.ToDictionary(
+            x => x.Group,
+            x => top.Select(r => new Point(r.Client, r.Count.GetValueOrDefault(x.Group))).ToList());
+    }
+}

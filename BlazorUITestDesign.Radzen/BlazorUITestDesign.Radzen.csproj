@@ -10,6 +10,8 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.19" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="9.0.19" PrivateAssets="all" />
     <PackageReference Include="Radzen.Blazor" Version="13.8.1" />
+    <!-- [Authorize], AuthorizeView, AuthenticationStateProvider: sign-in for the inventory pages (JWT from the API). -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="9.0.19" />
   </ItemGroup>
 
   <ItemGroup>

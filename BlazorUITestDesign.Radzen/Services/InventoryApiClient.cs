@@ -1,0 +1,66 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlazorUITestDesign.Models;
+
+namespace BlazorUITestDesign.Radzen.Services;
+
+/// <summary>
+/// Calls BlazorUITestDesign.Api. Scoped = one per browser tab in WebAssembly, so the answers kept here
+/// let the inventory pages share one load (the procedure takes about 30 s on the first call of a date).
+/// </summary>
+public sealed class InventoryApiClient(HttpClient http, DateTime firstDate)
+{
+    private readonly Dictionary<string, InventoryDashboard> answers = new();
+
+    /// <summary>First snapshot date in the database.</summary>
+    public DateTime FirstDate { get; } = firstDate.Date;
+
+    /// <summary>Latest complete snapshot: yesterday (the SOH is counted after 00:00).</summary>
+    public DateTime LastDate => DateTime.Today.AddDays(-1);
+
+    /// <summary>The date picked on any inventory page; the other pages open on the same date.</summary>
+    public DateTime SelectedDate { get; set; } = DateTime.Today.AddDays(-1);
+
+    public string? SelectedChamber { get; set; }
+
+    /// <summary>Forget the loaded answers (on sign-out).</summary>
+    public void ClearCache() => answers.Clear();
+
+    public bool IsLoaded(DateTime date, string? chamber = null, int days = 30) => answers.ContainsKey(Url(date, chamber, days));
+
+    public async Task<InventoryDashboard> GetDashboardAsync(DateTime date, string? chamber = null, int days = 30, bool refresh = false)
+    {
+        var url = Url(date, chamber, days);
+        if (!refresh && answers.TryGetValue(url, out var hit)) return hit;
+
+        using var res = await http.GetAsync(refresh ? url + "&refresh=true" : url);
+        if (!res.IsSuccessStatusCode)
+            throw new InvalidOperationException(await ProblemText(res));
+
+        var data = await res.Content.ReadFromJsonAsync<InventoryDashboard>()
+                   ?? throw new InvalidOperationException("The API returned an empty answer.");
+        answers[url] = data;
+        return data;
+    }
+
+    private static string Url(DateTime date, string? chamber, int days) =>
+        $"api/v1/inventory/dashboard?date={date:yyyy-MM-dd}&days={days}" +
+        (string.IsNullOrEmpty(chamber) ? "" : "&chamber=" + Uri.EscapeDataString(chamber));
+
+    // The API answers errors as RFC 7807 problem details; show its "detail" text.
+    private static async Task<string> ProblemText(HttpResponseMessage res)
+    {
+        // 401 has no body. BearerTokenHandler has already signed out, so the router moves to the login page.
+        if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            return "Your sign-in has ended. Please sign in again.";
+
+        try
+        {
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            if (doc.RootElement.TryGetProperty("detail", out var d) && d.GetString() is { Length: > 0 } text)
+                return text;
+        }
+        catch (JsonException) { }
+        return $"API error {(int)res.StatusCode} {res.ReasonPhrase}";
+    }
+}

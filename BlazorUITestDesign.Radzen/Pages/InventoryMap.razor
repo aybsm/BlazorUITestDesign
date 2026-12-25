@@ -1,0 +1,221 @@
+@page "/inventory/map"
+@attribute [Authorize]
+@inject InventoryApiClient Api
+
+<PageTitle>Chamber map</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Chamber map</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">
+    Front view of each aisle: bays left to right, pallet positions inside a bay, level 1 at the bottom.
+    One box is one location. Click a client in the legend to highlight its locations.
+</RadzenText>
+
+<InventoryDateBar Loading="@loading" Data="@map" DateChanged="@(() => LoadAsync(false))" Reload="@(() => LoadAsync(true))">
+    <RadzenDropDown TValue="string" Data="@chamberOptions" TextProperty="Text" ValueProperty="Value" Value="@Api.SelectedChamber"
+                    Change="@(v => PickChamber((string)v))" Disabled="@loading" Placeholder="Chamber" Style="width: 210px;" />
+    <RadzenSelectBar TValue="string" @bind-Value="@colorMode" Size="ButtonSize.Small">
+        <Items>
+            <RadzenSelectBarItem Text="Client" Value="@("client")" />
+            <RadzenSelectBarItem Text="Expiry" Value="@("expiry")" />
+            <RadzenSelectBarItem Text="Hold" Value="@("hold")" />
+        </Items>
+    </RadzenSelectBar>
+</InventoryDateBar>
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false">@error</RadzenAlert>
+}
+else if (loading)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    <RadzenText TextStyle="TextStyle.Caption">Reading the database. The first load of a date or chamber can take about 30 seconds.</RadzenText>
+}
+else if (map is not null && Api.SelectedChamber is not null)
+{
+    var cells = map.LocationMap;
+    var occupied = cells.Count(c => c.IsOccupied);
+    var mezz = cells.FirstOrDefault()?.Kind == "MEZZANINE";
+
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-3">
+        <RadzenStack Orientation="Orientation.Horizontal" Gap="1.5rem" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">
+            <RadzenText TextStyle="TextStyle.Subtitle1" class="rz-m-0">
+                @InventoryLook.ChamberLabel(cells.FirstOrDefault()?.Kind ?? "", Api.SelectedChamber):
+                @occupied.ToString("N0") of @cells.Count.ToString("N0") locations occupied (@InventoryLook.Pct(InventoryLook.Percent(occupied, cells.Count)))
+            </RadzenText>
+            <RadzenText TextStyle="TextStyle.Caption" class="rz-m-0">
+                @legend.Count clients · @cells.Count(c => c.ClientId == "MIXED") locations with more than one client ·
+                @string.Join(" + ", cells.GroupBy(c => c.LocType ?? "?").Select(g => $"{g.Key} {g.Count()}"))
+            </RadzenText>
+            @if (occupied == 0)
+            {
+                <RadzenBadge BadgeStyle="BadgeStyle.Info" Text="Chamber is empty on this date" />
+            }
+        </RadzenStack>
+
+        <div class="loc-legend rz-mt-2">
+            @if (colorMode == "client")
+            {
+                @foreach (var l in legend)
+                {
+                    <button type="button" class="loc-legend-item @(highlight == l.Client ? "active" : null) @(highlight is not null && highlight != l.Client ? "dim" : null)"
+                            title="@($"{l.Client}: {l.Locations} locations")" @onclick="@(() => highlight = highlight == l.Client ? null : l.Client)">
+                        <span class="loc-swatch" style="background: @InventoryLook.ClientColor(l.Client);"></span>@l.Client <small>@l.Locations</small>
+                    </button>
+                }
+            }
+            else if (colorMode == "expiry")
+            {
+                @foreach (var b in InventoryLook.ExpiryBuckets)
+                {
+                    <span class="loc-legend-item"><span class="loc-swatch" style="background: @b.Color;"></span>@b.Label</span>
+                }
+            }
+            else
+            {
+                <span class="loc-legend-item"><span class="loc-swatch" style="background: var(--rz-danger);"></span>On hold</span>
+                <span class="loc-legend-item"><span class="loc-swatch" style="background: var(--rz-base-400);"></span>Not on hold</span>
+            }
+            <span class="loc-legend-item"><span class="loc-swatch loc-empty"></span>Empty</span>
+        </div>
+    </RadzenCard>
+
+    @foreach (var aisle in aisles)
+    {
+        <RadzenCard Variant="Variant.Outlined" class="rz-mb-3">
+            <RadzenText TextStyle="TextStyle.Subtitle2" class="rz-mb-1">
+                Aisle @aisle.Aisle · @aisle.Occupied of @aisle.Total occupied (@InventoryLook.Pct(InventoryLook.Percent(aisle.Occupied, aisle.Total)))
+            </RadzenText>
+            <div class="loc-aisle @(mezz ? "loc-mezz" : null)">
+                <div class="loc-levels" style="grid-template-rows: repeat(@aisle.Levels, var(--loc-h));">
+                    @for (var lv = aisle.Levels; lv >= 1; lv--)
+                    {
+                        <span>L@(lv)</span>
+                    }
+                </div>
+                @foreach (var bay in aisle.Bays)
+                {
+                    <div class="loc-bay-wrap">
+                        <div class="loc-bay" style="grid-template-columns: repeat(@aisle.Positions, var(--loc-w)); grid-template-rows: repeat(@aisle.Levels, var(--loc-h));">
+                            @foreach (var c in bay.Cells)
+                            {
+                                <div class="@CellClass(c)" style="grid-column: @c.PositionNo; grid-row: @(aisle.Levels - c.LevelNo + 1); @CellStyle(c)" title="@Tip(c)"></div>
+                            }
+                        </div>
+                        <div class="loc-bay-label">@bay.Bay</div>
+                    </div>
+                }
+            </div>
+        </RadzenCard>
+    }
+}
+
+@code {
+    private InventoryDashboard? overview;
+    private InventoryDashboard? map;
+    private string? error;
+    private bool loading;
+    private string colorMode = "client";
+    private string? highlight;
+
+    // A typed list: with List<object> Radzen cannot find "Value" while the list is still empty.
+    private sealed record ChamberOption(string Value, string Text);
+    private List<ChamberOption> chamberOptions = [];
+    private sealed record LegendItem(string Client, int Locations);
+    private sealed record BayView(string Bay, List<LocationCell> Cells);
+    private sealed record AisleView(string Aisle, int Levels, int Positions, int Total, int Occupied, List<BayView> Bays);
+    private List<LegendItem> legend = [];
+    private List<AisleView> aisles = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync(false);
+
+    private async Task LoadAsync(bool refresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            // The overview answer (no chamber) lists the chambers; usually it is already cached.
+            overview = await Api.GetDashboardAsync(Api.SelectedDate, refresh: refresh);
+            chamberOptions = overview.ByChamber
+                .GroupBy(c => (c.Kind, c.Chamber))
+                .OrderBy(g => g.Key.Kind == "RACK" ? 0 : 1).ThenBy(g => g.Key.Chamber)
+                .Select(g => new ChamberOption(
+                    g.Key.Chamber,
+                    $"{InventoryLook.ChamberLabel(g.Key.Kind, g.Key.Chamber)} · {InventoryLook.Pct(InventoryLook.Percent(g.Sum(x => x.LocationsOccupied), g.Sum(x => x.LocationsTotal)))} · {string.Join("/", g.Select(x => x.LocType))}"))
+                .ToList();
+
+            if (Api.SelectedChamber is null)
+                Api.SelectedChamber = overview.ByChamber.FirstOrDefault(c => c.Kind == "RACK")?.Chamber;
+
+            map = Api.SelectedChamber is null ? null : await Api.GetDashboardAsync(Api.SelectedDate, Api.SelectedChamber, refresh: refresh);
+            Shape();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task PickChamber(string chamber)
+    {
+        Api.SelectedChamber = chamber;
+        highlight = null;
+        await LoadAsync(false);
+    }
+
+    private void Shape()
+    {
+        var cells = map?.LocationMap ?? [];
+        legend = cells.Where(c => c.IsOccupied && c.ClientId is not null)
+            .GroupBy(c => c.ClientId!)
+            .OrderByDescending(g => g.Count())
+            .Select(g => new LegendItem(g.Key, g.Count()))
+            .ToList();
+        if (highlight is not null && legend.All(l => l.Client != highlight)) highlight = null;
+
+        aisles = cells.GroupBy(c => c.Aisle).OrderBy(g => g.Key)
+            .Select(g => new AisleView(
+                g.Key,
+                g.Max(c => c.LevelNo),
+                g.Max(c => c.PositionNo),
+                g.Count(),
+                g.Count(c => c.IsOccupied),
+                g.GroupBy(c => c.Bay).OrderBy(b => b.Key).Select(b => new BayView(b.Key, b.ToList())).ToList()))
+            .ToList();
+    }
+
+    private string CellClass(LocationCell c)
+    {
+        var css = "loc-cell";
+        if (!c.IsOccupied) css += " loc-empty";
+        else if (colorMode == "client" && c.ClientId == "MIXED") css += " loc-mixed";
+        if (highlight is not null && colorMode == "client" && c.ClientId != highlight) css += " loc-dim";
+        return css;
+    }
+
+    private string CellStyle(LocationCell c)
+    {
+        if (!c.IsOccupied) return "";
+        var color = colorMode switch
+        {
+            "expiry" => InventoryLook.ExpiryColor(c.DaysToExp),
+            "hold" => c.OnHold ? "var(--rz-danger)" : "var(--rz-base-400)",
+            _ => c.ClientId == "MIXED" ? "" : InventoryLook.ClientColor(c.ClientId),
+        };
+        return color.Length == 0 ? "" : $"background: {color};";
+    }
+
+    private static string Tip(LocationCell c)
+    {
+        if (!c.IsOccupied) return $"{c.Loc} · {c.LocType} · empty";
+        var client = c.ClientId == "MIXED" ? $"{c.ClientCount} clients" : c.ClientId;
+        var exp = c.MinExp is null ? "no expiry" : $"exp {c.MinExp:yyyy-MM-dd} ({c.DaysToExp} d)";
+        var pallets = c.Pallets == 1 ? $"pallet {c.PalletID}" : $"{c.Pallets} pallets";
+        return $"{c.Loc} · {c.LocType} · {client} · {pallets} · {c.SerialRows} UIDs · {exp}{(c.OnHold ? " · ON HOLD" : "")}";
+    }
+}

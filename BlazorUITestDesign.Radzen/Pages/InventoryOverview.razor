@@ -1,0 +1,176 @@
+@page "/inventory"
+@attribute [Authorize]
+@inject InventoryApiClient Api
+
+<PageTitle>Inventory overview</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Inventory overview</RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">
+    Daily SOH snapshot. Counts are locations and pallets, not quantities: units differ per product (BAG, CAR, PAC, ...).
+    Locations are rack and mezzanine positions from the location master.
+</RadzenText>
+
+<InventoryDateBar Loading="@loading" Data="@data" DateChanged="@(() => LoadAsync(false))" Reload="@(() => LoadAsync(true))" />
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false">@error</RadzenAlert>
+}
+else if (loading || data is null)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+    <RadzenText TextStyle="TextStyle.Caption">Reading the database. The first load of a date can take about 30 seconds; after that it comes from the cache.</RadzenText>
+}
+else
+{
+    var s = data.Summary;
+    var occPct = InventoryLook.Percent(s.LocationsOccupied, s.LocationsTotal);
+    var trendDates = data.Trend.Count > 1 ? $"{data.Trend[0].SnapshotDate:yyyy-MM-dd} to {data.Trend[^1].SnapshotDate:yyyy-MM-dd}" : null;
+
+    <div class="stat-row rz-mb-4">
+        <StatCard Title="Locations occupied" Value="@InventoryLook.Pct(occPct)" ValueColor="@InventoryLook.OccupancyColor(occPct)"
+                  Sub="@($"{s.LocationsOccupied:N0} of {s.LocationsTotal:N0} (rack {InventoryLook.Pct(InventoryLook.Percent(s.RackOccupied, s.RackTotal))}, mezzanine {InventoryLook.Pct(InventoryLook.Percent(s.MezzanineOccupied, s.MezzanineTotal))})")"
+                  Info="A location is occupied when the snapshot has at least one UID in it. Green below 80%, orange 80-90%, red from 90%."
+                  Trend="@data.Trend.Select(t => InventoryLook.Percent(t.LocationsOccupied, t.LocationsTotal)).ToList()"
+                  TrendTitle="@(trendDates is null ? null : "Occupancy " + trendDates)" />
+        <StatCard Title="Pallets" Value="@s.Pallets.ToString("N0")" ValueColor="var(--rz-info)"
+                  Sub="@($"{s.SerialRows:N0} UIDs · {s.Clients} clients")"
+                  Trend="@data.Trend.Select(t => (double)t.Pallets).ToList()"
+                  TrendTitle="@(trendDates is null ? null : "Pallets " + trendDates)" />
+        <StatCard Title="Clients" Value="@s.Clients.ToString("N0")" ValueColor="var(--rz-primary)"
+                  Sub="clients with stock"
+                  Trend="@data.Trend.Select(t => (double)t.Clients).ToList()"
+                  TrendTitle="@(trendDates is null ? null : "Clients " + trendDates)" />
+        <StatCard Title="Expired pallets" Value="@s.PalletsExpired.ToString("N0")"
+                  ValueColor="@(s.PalletsExpired > 0 ? "var(--rz-danger)" : "var(--rz-success)")"
+                  Sub="@($"{s.PalletsExpiring30:N0} more expire within 30 days")"
+                  Info="Pallets whose nearest expiry date is before the snapshot date but are still in the warehouse." />
+        <StatCard Title="Pallets on hold" Value="@s.PalletsOnHold.ToString("N0")"
+                  ValueColor="@(s.PalletsOnHold > 0 ? "var(--rz-warning)" : "var(--rz-success)")"
+                  Sub="OnHold flag or hold quantity" />
+        <StatCard Title="Pallets outside racks" Value="@((s.PalletsOutsideMaster + s.PalletsInOtherLocations).ToString("N0"))"
+                  ValueColor="var(--rz-secondary)"
+                  Sub="@($"{s.PalletsOutsideMaster:N0} not in the master · {s.PalletsInOtherLocations:N0} in staging-type locations")"
+                  Info="Stock in locations that are not rack or mezzanine positions: staging, transit, virtual, DC codes." />
+    </div>
+
+    <RadzenRow Gap="1rem" class="rz-mb-4">
+        <RadzenColumn Size="12" SizeLG="7">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Occupancy per chamber</RadzenText>
+                <RadzenChart Style="height: 300px;">
+                    <RadzenColumnSeries Data="@chambers" CategoryProperty="Label" ValueProperty="Pct" Title="Occupied %"
+                                        Fills="@chambers.Select(c => c.Color)">
+                        <TooltipTemplate Context="c">
+                            <div><b>@c.Label</b> (@c.Types)</div>
+                            <div>@c.Occupied.ToString("N0") of @c.Total.ToString("N0") locations</div>
+                            <div>@InventoryLook.Pct(c.Pct)</div>
+                        </TooltipTemplate>
+                    </RadzenColumnSeries>
+                    @* Min/Max/Step are object parameters: a plain Min="0" arrives as the string "0" and is ignored. *@
+                    <RadzenValueAxis Min="@(0d)" Max="@(100d)" Step="@(20d)" Formatter="@(v => v + "%")"><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenCategoryAxis LabelRotation="0" />
+                    <RadzenColumnOptions Radius="3" />
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+        <RadzenColumn Size="12" SizeLG="5">
+            <RadzenCard Variant="Variant.Outlined" Style="height: 100%;">
+                <RadzenText TextStyle="TextStyle.H6">Occupancy per level</RadzenText>
+                <RadzenChart Style="height: 300px;">
+                    <RadzenColumnSeries Data="@rackLevels" CategoryProperty="Label" ValueProperty="Pct" Title="Rack" />
+                    <RadzenColumnSeries Data="@mezzLevels" CategoryProperty="Label" ValueProperty="Pct" Title="Mezzanine" />
+                    <RadzenValueAxis Min="@(0d)" Max="@(100d)" Step="@(20d)" Formatter="@(v => v + "%")"><RadzenGridLines Visible="true" /></RadzenValueAxis>
+                    <RadzenColumnOptions Radius="3" />
+                    <RadzenLegend Position="LegendPosition.Top" />
+                </RadzenChart>
+            </RadzenCard>
+        </RadzenColumn>
+    </RadzenRow>
+
+    <RadzenCard Variant="Variant.Outlined">
+        <RadzenText TextStyle="TextStyle.H6">Pallets by expiry, top @TopClients clients</RadzenText>
+        <RadzenText TextStyle="TextStyle.Caption" class="rz-mb-2">Days from the snapshot date to the pallet's nearest expiry date.</RadzenText>
+        <RadzenChart Style="height: 340px;">
+            @foreach (var b in InventoryLook.ExpiryBuckets)
+            {
+                <RadzenStackedColumnSeries Data="@(expiry[b.Key])" CategoryProperty="Label" ValueProperty="Value" Title="@b.Label" Fill="@b.Color" />
+            }
+            <RadzenValueAxis><RadzenGridLines Visible="true" /></RadzenValueAxis>
+            <RadzenColumnOptions Radius="2" />
+            <RadzenLegend Position="LegendPosition.Top" />
+        </RadzenChart>
+    </RadzenCard>
+}
+
+@code {
+    private const int TopClients = 12;
+
+    private InventoryDashboard? data;
+    private string? error;
+    private bool loading;
+
+    private sealed record ChamberBar(string Label, string Types, int Occupied, int Total, double Pct, string Color);
+    private sealed record Point(string Label, double Value);
+    private sealed record LevelBar(string Label, double Pct);
+
+    private List<ChamberBar> chambers = [];
+    private List<LevelBar> rackLevels = [];
+    private List<LevelBar> mezzLevels = [];
+    private Dictionary<string, List<Point>> expiry = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync(false);
+
+    private async Task LoadAsync(bool refresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            data = await Api.GetDashboardAsync(Api.SelectedDate, refresh: refresh);
+            Shape(data);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Shape(InventoryDashboard d)
+    {
+        // Racks first (C01..C18), then mezzanine (M1..M6); a chamber can mix location types.
+        chambers = d.ByChamber
+            .GroupBy(c => (c.Kind, c.Chamber))
+            .OrderBy(g => g.Key.Kind == "RACK" ? 0 : 1).ThenBy(g => g.Key.Chamber)
+            .Select(g =>
+            {
+                var occupied = g.Sum(x => x.LocationsOccupied);
+                var total = g.Sum(x => x.LocationsTotal);
+                var pct = InventoryLook.Percent(occupied, total);
+                var types = string.Join(" + ", g.OrderByDescending(x => x.LocationsTotal).Select(x => x.LocType ?? "?"));
+                return new ChamberBar(InventoryLook.ChamberLabel(g.Key.Kind, g.Key.Chamber), types, occupied, total, pct, InventoryLook.OccupancyColor(pct));
+            })
+            .ToList();
+
+        rackLevels = d.ByLevel.Where(l => l.Kind == "RACK").OrderBy(l => l.LevelNo)
+            .Select(l => new LevelBar("L" + l.LevelNo, InventoryLook.Percent(l.LocationsOccupied, l.LocationsTotal))).ToList();
+        mezzLevels = d.ByLevel.Where(l => l.Kind == "MEZZANINE").OrderBy(l => l.LevelNo)
+            .Select(l => new LevelBar("L" + l.LevelNo, InventoryLook.Percent(l.LocationsOccupied, l.LocationsTotal))).ToList();
+
+        // Every bucket series must list the same clients in the same order for the stack to line up.
+        var top = d.ExpiryByClient
+            .GroupBy(e => e.ClientId ?? "?")
+            .OrderByDescending(g => g.Sum(e => e.Pallets))
+            .Take(TopClients)
+            .Select(g => g.Key)
+            .ToList();
+        expiry = InventoryLook.ExpiryBuckets.ToDictionary(
+            b => b.Key,
+            b => top.Select(c => new Point(c, d.ExpiryByClient.Where(e => (e.ClientId ?? "?") == c && e.Bucket == b.Key).Sum(e => e.Pallets))).ToList());
+    }
+}

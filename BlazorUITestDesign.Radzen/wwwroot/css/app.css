@@ -49,3 +49,37 @@ html, body { margin: 0; height: 100%; }
 .recipe-dialog ul, .recipe-dialog ol { margin-top: 0.25rem; padding-left: 1.25rem; }
 
 #blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+
+/* Inventory: Grafana-style stat cards (StatCard.razor) with the sparkline behind the number. */
+.stat-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+.stat-card {
+    position: relative; overflow: hidden; min-height: 128px; padding: 0.75rem 1rem;
+    border: 1px solid var(--rz-base-300); border-radius: var(--rz-border-radius, 4px);
+    background: var(--rz-base-background-color);
+}
+.stat-card .stat-title { position: relative; z-index: 1; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 0.25rem; }
+.stat-card .stat-info { font-size: 0.95rem; opacity: 0.6; }
+.stat-card .stat-value { position: relative; z-index: 1; font-size: 2.4rem; font-weight: 700; line-height: 1.2; }
+.stat-card .stat-sub { position: relative; z-index: 1; font-size: 0.75rem; opacity: 0.8; }
+.stat-card .sparkline { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 55%; pointer-events: auto; }
+.sparkline-line { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.sparkline-area { fill: currentColor; opacity: 0.14; }
+
+/* Inventory chamber map (InventoryMap.razor): one box per location, bays side by side, level 1 at the bottom. */
+.loc-aisle { --loc-w: 10px; --loc-h: 13px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.loc-aisle.loc-mezz { --loc-w: 7px; }
+.loc-levels { display: grid; gap: 1px; font-size: 0.6rem; line-height: var(--loc-h); text-align: right; padding-right: 2px; opacity: 0.7; }
+.loc-bay-wrap { display: flex; flex-direction: column; align-items: center; }
+.loc-bay { display: grid; gap: 1px; }
+.loc-bay-label { font-size: 0.6rem; opacity: 0.7; margin-top: 2px; }
+.loc-cell { border-radius: 2px; background: var(--rz-base-400); transition: opacity 0.15s; }
+.loc-cell.loc-empty, .loc-swatch.loc-empty { background: transparent; box-shadow: inset 0 0 0 1px var(--rz-base-400); }
+.loc-cell.loc-mixed { background: repeating-linear-gradient(45deg, var(--rz-base-800) 0 2px, var(--rz-base-300) 2px 4px); }
+.loc-cell.loc-dim { opacity: 0.12; }
+.loc-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.75rem; }
+.loc-legend-item { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; background: none; border: 0; padding: 0.1rem 0.25rem; color: inherit; border-radius: 3px; }
+button.loc-legend-item { cursor: pointer; }
+button.loc-legend-item:hover, button.loc-legend-item.active { background: var(--rz-base-200); }
+.loc-legend-item.dim { opacity: 0.45; }
+.loc-legend-item small { opacity: 0.6; }
+.loc-swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }

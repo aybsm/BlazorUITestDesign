@@ -1,0 +1,40 @@
+@using System.Globalization
+@* A small trend line with a filled area and no axes. Plain SVG, so it does not redraw on resize
+   (RadzenChart redraws on every resize, which we measured as slow with many charts on one page). *@
+
+@if (Values is { Count: > 1 })
+{
+    <svg class="sparkline" viewBox="0 0 100 40" preserveAspectRatio="none" style="color: @Color;" aria-hidden="@(Title is null)">
+        @if (Title is not null)
+        {
+            <title>@Title</title>
+        }
+        <path d="@areaPath" class="sparkline-area" />
+        <path d="@linePath" class="sparkline-line" vector-effect="non-scaling-stroke" />
+    </svg>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<double>? Values { get; set; }
+    [Parameter] public string Color { get; set; } = "var(--rz-primary)";
+    [Parameter] public string? Title { get; set; }
+
+    private string linePath = "";
+    private string areaPath = "";
+
+    protected override void OnParametersSet()
+    {
+        if (Values is not { Count: > 1 }) return;
+        double min = Values.Min(), max = Values.Max();
+        var range = max - min;
+        var points = Values.Select((v, i) =>
+        {
+            var x = 100.0 * i / (Values.Count - 1);
+            // Flat series sit in the middle; otherwise use 4..38 of the 40 units.
+            var y = range == 0 ? 20 : 38 - (v - min) / range * 34;
+            return $"{x.ToString("0.##", CultureInfo.InvariantCulture)},{y.ToString("0.##", CultureInfo.InvariantCulture)}";
+        }).ToList();
+        linePath = "M" + string.Join(" L", points);
+        areaPath = linePath + " L100,40 L0,40 Z";
+    }
+}

@@ -1,0 +1,87 @@
+@page "/login"
+@inject ApiAuthClient AuthApi
+@inject JwtAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign in</PageTitle>
+
+<RadzenStack AlignItems="AlignItems.Center" class="rz-mt-8">
+    <RadzenCard Style="width: 100%; max-width: 400px;">
+        <RadzenStack Gap="0.25rem" class="rz-mb-4">
+            <RadzenText TextStyle="TextStyle.H5" class="rz-m-0">Sign in</RadzenText>
+            <RadzenText TextStyle="TextStyle.Body2" class="rz-m-0">
+                The inventory pages read the API with an access token (JWT). There is one demo user, set in the API's user-secrets.
+            </RadzenText>
+        </RadzenStack>
+
+        <RadzenTemplateForm TItem="LoginModel" Data="@model" Submit="@SignIn">
+            <RadzenStack Gap="1rem">
+                <RadzenFormField Text="Email" Variant="Variant.Outlined">
+                    <ChildContent>
+                        <RadzenTextBox Name="Email" @bind-Value="@model.Email" />
+                    </ChildContent>
+                    <Helper>
+                        <RadzenRequiredValidator Component="Email" Text="Email is required" />
+                    </Helper>
+                </RadzenFormField>
+                <RadzenFormField Text="Password" Variant="Variant.Outlined">
+                    <ChildContent>
+                        <RadzenPassword Name="Password" @bind-Value="@model.Password" />
+                    </ChildContent>
+                    <Helper>
+                        <RadzenRequiredValidator Component="Password" Text="Password is required" />
+                    </Helper>
+                </RadzenFormField>
+
+                @if (error is not null)
+                {
+                    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" Shade="Shade.Lighter" AllowClose="false" class="rz-m-0">
+                        @error
+                    </RadzenAlert>
+                }
+
+                <RadzenButton ButtonType="ButtonType.Submit" Text="Sign in" Icon="login" IsBusy="@busy" BusyText="Signing in..." />
+            </RadzenStack>
+        </RadzenTemplateForm>
+    </RadzenCard>
+</RadzenStack>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    private sealed class LoginModel
+    {
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    private readonly LoginModel model = new();
+    private string? error;
+    private bool busy;
+
+    private async Task SignIn(LoginModel m)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var answer = await AuthApi.LoginAsync(m.Email, m.Password);
+            await Auth.SignInAsync(answer);
+            Nav.NavigateTo(SafeReturnUrl(ReturnUrl));
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // Only go back to a page of this app (a relative path); anything else lands on the inventory overview.
+    private static string SafeReturnUrl(string? url) =>
+        string.IsNullOrWhiteSpace(url) || url.Contains(':') || url.StartsWith('/') || url.StartsWith('\\') || url.StartsWith("login")
+            ? "inventory"
+            : url;
+}
