@@ -19,4 +19,15 @@ public sealed class CachedInventoryRepository(InventoryRepository inner, IMemory
         cache.Set(query.CacheKey, data, ttl);
         return data;
     }
+
+    public async Task<InboundFlow> GetInboundFlowAsync(InboundFlowQuery query, CancellationToken ct)
+    {
+        if (!query.Refresh && cache.TryGetValue(query.CacheKey, out InboundFlow? hit) && hit is not null)
+            return hit;
+
+        var data = await inner.GetInboundFlowAsync(query, ct);
+        var ttl = query.Date < DateTime.Today ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(5);
+        cache.Set(query.CacheKey, data, ttl);
+        return data;
+    }
 }

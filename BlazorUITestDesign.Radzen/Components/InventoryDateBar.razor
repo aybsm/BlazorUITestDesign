@@ -23,7 +23,7 @@
 
 @code {
     [Parameter] public bool Loading { get; set; }
-    [Parameter] public InventoryDashboard? Data { get; set; }
+    [Parameter] public IApiLoadInfo? Data { get; set; }
     [Parameter] public EventCallback DateChanged { get; set; }
     [Parameter] public EventCallback Reload { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }

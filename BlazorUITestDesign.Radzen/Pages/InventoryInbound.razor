@@ -1,0 +1,186 @@
+@page "/inventory/inbound"
+@attribute [Authorize]
+@inject InventoryApiClient Api
+
+<PageTitle>Inbound flow</PageTitle>
+
+<RadzenText TextStyle="TextStyle.H5">Inbound flow <RadzenBadge BadgeStyle="BadgeStyle.Info" Variant="Variant.Outlined" Text="sample" /></RadzenText>
+<RadzenText TextStyle="TextStyle.Body2" class="rz-mb-2">
+    Booked goods of the period, in kg: accepted goods go from each client straight to the chamber type (from the location master)
+    and the chamber they were put in; the rest goes to what happened to it. Rejected is the part of a line that did not arrive while the rest did; not received means nothing arrived
+    and the job is closed; pending means nothing arrived yet. Made-up data (schema Inb).
+</RadzenText>
+
+<InventoryDateBar Loading="@loading" Data="@data" DateChanged="@(() => LoadAsync(false))" Reload="@(() => LoadAsync(true))">
+    <RadzenSelectBar TValue="int" Value="@days" Change="@(async (int v) => { days = v; await LoadAsync(false); })"
+                     Size="ButtonSize.Small" Disabled="@loading" title="Booking dates in the period, ending at the snapshot date">
+        <Items>
+            <RadzenSelectBarItem Text="7 days" Value="7" />
+            <RadzenSelectBarItem Text="14 days" Value="14" />
+            <RadzenSelectBarItem Text="30 days" Value="30" />
+        </Items>
+    </RadzenSelectBar>
+</InventoryDateBar>
+
+@if (error is not null)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="false">@error</RadzenAlert>
+}
+else if (loading || data is null)
+{
+    <RadzenProgressBar Value="100" ShowValue="false" Mode="ProgressBarMode.Indeterminate" />
+}
+else
+{
+    var s = data.Summary;
+
+    <div class="stat-row rz-mb-4">
+        <StatCard Title="Booked" Value="@Kg(s.PoKg)" ValueColor="var(--rz-primary)"
+                  Sub="@($"{s.PoLines:N0} lines · {s.Bookings:N0} bookings · {s.Clients} clients · {s.FromDate:dd MMM} - {s.ToDate:dd MMM}")" />
+        <StatCard Title="Accepted" Value="@Share(s.AcceptedKg, s.PoKg)" ValueColor="@OutcomeColor("Accepted")"
+                  Sub="@($"{Kg(s.AcceptedKg)} put away in the chambers (over-receipts included)")" />
+        <StatCard Title="Rejected" Value="@Share(s.RejectedKg, s.PoKg)" ValueColor="@OutcomeColor("Rejected")"
+                  Sub="@($"{Kg(s.RejectedKg)} short on lines that partly arrived")" />
+        <StatCard Title="Not received" Value="@Share(s.NotReceivedKg, s.PoKg)" ValueColor="@OutcomeColor("Not received")"
+                  Sub="@($"{Kg(s.NotReceivedKg)} on closed lines without any receipt")" />
+        <StatCard Title="Pending" Value="@Share(s.PendingKg, s.PoKg)" ValueColor="@OutcomeColor("Pending")"
+                  Sub="@($"{Kg(s.PendingKg)} still open, not arrived yet")" />
+    </div>
+
+    <RadzenCard Variant="Variant.Outlined" class="rz-mb-4">
+        <RadzenText TextStyle="TextStyle.H6">Client &rarr; chamber type or outcome &rarr; chamber (kg)</RadzenText>
+        <svg width="0" height="0" style="position: absolute;" aria-hidden="true">
+            <defs>
+                @foreach (var g in gradients)
+                {
+                    <linearGradient id="@g.Id" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" style="stop-color: @g.From" />
+                        <stop offset="100%" style="stop-color: @g.To" />
+                    </linearGradient>
+                }
+            </defs>
+        </svg>
+        <RadzenSankeyDiagram TItem="SankeyFlow" Data="@flows" SourceProperty="Source" TargetProperty="Target" ValueProperty="Value"
+                             NodeFills="@nodeFills" LinkFills="@linkFills" ValueFormatter="@(v => v.ToString("N0") + " kg")" ValueText="Weight"
+                             Style="height: 560px; width: 100%;" />
+    </RadzenCard>
+
+    <RadzenCard Variant="Variant.Outlined">
+        <RadzenText TextStyle="TextStyle.H6">Per client</RadzenText>
+        <RadzenDataGrid TItem="InboundFlowClient" Data="@data.ByClient" Density="Density.Compact" AllowSorting="true" class="row-hover">
+            <Columns>
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="ClientCode" Title="Client" Width="110px">
+                    <Template Context="r">
+                        <span class="loc-swatch" style="background: @InventoryLook.ClientColor(r.ClientCode);"></span> @r.ClientCode
+                    </Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="PoLines" Title="Lines" TextAlign="TextAlign.Right" Width="90px" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="PoKg" Title="Booked kg" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="AcceptedKg" Title="Accepted kg" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="RejectedKg" Title="Rejected kg" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="NotReceivedKg" Title="Not received kg" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="PendingKg" Title="Pending kg" TextAlign="TextAlign.Right" FormatString="{0:N0}" />
+                <RadzenDataGridColumn TItem="InboundFlowClient" Property="RejectedPct" Title="Rejected" TextAlign="TextAlign.Right" Width="100px">
+                    <Template Context="r">
+                        <span style="@(r.RejectedPct >= 2 ? "color: var(--rz-danger); font-weight: 600;" : null)">
+                            @(r.RejectedPct is > 0 ? InventoryLook.Pct((double)r.RejectedPct.Value) : "-")
+                        </span>
+                    </Template>
+                </RadzenDataGridColumn>
+            </Columns>
+        </RadzenDataGrid>
+    </RadzenCard>
+}
+
+@code {
+    private static readonly string[] Outcomes = ["Accepted", "Rejected", "Not received", "Pending"];
+    // Chamber types top to bottom in alphabetical order (Other last); chambers keep their own order, so links may cross.
+    private static readonly string[] ChamberTypes = ["Ambient", "Chiller", "Frozen", "Mezzanine", "Other"];
+
+    private static string ChamberTypeColor(string type) => type switch
+    {
+        "Frozen" => "#4C6EF5",
+        "Chiller" => "#15AABF",
+        "Ambient" => "#F59F00",
+        "Mezzanine" => "#AE3EC9",
+        _ => "#868E96",
+    };
+
+    private static int Rank(string[] order, string value) { var i = Array.IndexOf(order, value); return i < 0 ? int.MaxValue : i; }
+
+    private InboundFlow? data;
+    private string? error;
+    private bool loading;
+    private int days = 7;
+
+    private List<SankeyFlow> flows = [];
+    private List<string> nodeFills = [];
+    private List<string> linkFills = [];
+    private List<SankeyGradient> gradients = [];
+
+    private static string OutcomeColor(string outcome) => outcome switch
+    {
+        "Accepted" => "#2F9E44",
+        "Rejected" => "#E03131",
+        "Not received" => "#F76707",
+        "Pending" => "#868E96",
+        _ => "var(--rz-base-500)",
+    };
+
+    private static string Kg(decimal kg) => kg.ToString("N0") + " kg";
+
+    private static string Share(decimal part, decimal total) =>
+        total == 0 ? "-" : InventoryLook.Pct((double)(100 * part / total));
+
+    protected override Task OnInitializedAsync() => LoadAsync(false);
+
+    private async Task LoadAsync(bool refresh)
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            data = await Api.GetInboundFlowAsync(Api.SelectedDate, days, refresh);
+            Shape(data);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Shape(InboundFlow d)
+    {
+        // Link order decides the node order (Radzen numbers nodes by first appearance): biggest client first;
+        // the middle column holds the chamber types (accepted goods) then the other outcomes; chambers by code (C01..C07, M1).
+        // There is no Accepted node: accepted goods go straight from the client to their chamber type.
+        var clientOrder = d.ByClient.Select(c => c.ClientCode).ToArray();
+        var middle = ChamberTypes.Concat(Outcomes.Where(o => o != "Accepted")).ToArray();
+        var level1 = d.Links.Where(l => l.Level == 1).OrderBy(l => Rank(middle, l.Target)).ThenBy(l => Rank(clientOrder, l.Source));
+        var level2 = d.Links.Where(l => l.Level == 2).OrderBy(l => l.Target, StringComparer.Ordinal).ThenBy(l => Rank(ChamberTypes, l.Source));
+        flows = level1.Concat(level2).Select(l => new SankeyFlow(l.Source, l.Target, (double)l.Kg)).ToList();
+
+        // One fill per node, in the same first-appearance order.
+        var nodes = new List<string>();
+        foreach (var f in flows)
+        {
+            if (!nodes.Contains(f.Source)) nodes.Add(f.Source);
+            if (!nodes.Contains(f.Target)) nodes.Add(f.Target);
+        }
+        var chambers = level2.Select(l => l.Target).Distinct().ToList();
+        string Fill(string node) =>
+            Outcomes.Contains(node) ? OutcomeColor(node)
+            : ChamberTypes.Contains(node) ? ChamberTypeColor(node)
+            : chambers.Contains(node) ? $"var(--rz-series-{chambers.IndexOf(node) % 24 + 1})"
+            : InventoryLook.ClientColor(node);
+        nodeFills = nodes.Select(Fill).ToList();
+
+        // Links fade from the source node's colour to the target node's colour.
+        gradients = flows.Select((f, k) => new SankeyGradient($"inbound-grad-{k}", Fill(f.Source), Fill(f.Target))).ToList();
+        linkFills = gradients.Select(g => $"url(#{g.Id})").ToList();
+    }
+}

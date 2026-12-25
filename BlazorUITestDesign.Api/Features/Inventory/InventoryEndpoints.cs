@@ -37,7 +37,24 @@ public static class InventoryEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        group.MapGet("/inbound-flow", GetInboundFlow)
+            .WithName("GetInboundFlow")
+            .WithSummary("Inbound flow in kg: client -> chamber type (accepted) or rejected / not received / pending -> chamber")
+            .WithDescription("Runs Inv.USP_INBOUND_FLOW (made-up data only) for the booking dates date - days + 1 .. date (days default 7). " +
+                             "Past dates are cached for 6 hours; add refresh=true to skip the cache.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
+    }
+
+    private static async Task<Results<Ok<InboundFlow>, ProblemHttpResult>> GetInboundFlow(
+        [AsParameters] InboundFlowRequest request, IInventoryRepository repository, CancellationToken ct)
+    {
+        if (!request.TryValidate(DateTime.Today, out var query, out var error))
+            return TypedResults.Problem(error, statusCode: StatusCodes.Status400BadRequest);
+
+        return TypedResults.Ok(await repository.GetInboundFlowAsync(query, ct));
     }
 
     // TypedResults + a Results<...> return type: the OpenAPI document lists every answer this endpoint can give.

@@ -9,6 +9,8 @@
     (measured 2026-12-25): one pallet per bin, most pallets one UID, client shares with one big
     client and a tail, each client mostly in a main chamber, expiry spread, about 5% on hold,
     94% of booking lines received exactly. Clients, products and codes are invented.
+    Most clients have products in two or three temperature classes (one keeps a single class, for
+    contrast), and a pallet always holds a product that matches its chamber's temperature.
 
     Warehouse: 8 chambers x 960 bins (2 aisles x 20 bays x 6 levels x 4 positions) = 7680 bins
         01-04 frozen, 05-06 chiller, 07 ambient (rack code CCAABBLP)
@@ -78,7 +80,15 @@ INSERT #sku VALUES
     (12, 7, 0, 'DGD-RICE-25',  N'Rice 25 kg',                   N'Ambient', N'Dry goods', 'BAG',  25.0,  32, 0.0350, 0),
     (13, 7, 1, 'DGD-FLOUR-25', N'Wheat flour 25 kg',            N'Ambient', N'Dry goods', 'BAG',  25.0,  32, 0.0350, 0),
     (14, 8, 0, 'MBC-BEAN-01',  N'Coffee beans 1 kg',            N'Ambient', N'Beverage',  'PAC',   1.0, 300, 0.0030, 0),
-    (15, 9, 0, 'TBS-NUGG-01',  N'Chicken nuggets 1 kg',         N'Frozen',  N'Snacks',    'PAC',   1.0,  60, 0.0030, 0);
+    (15, 9, 0, 'TBS-NUGG-01',  N'Chicken nuggets 1 kg',         N'Frozen',  N'Snacks',    'PAC',   1.0,  60, 0.0030, 0),
+    -- a second temperature class for most clients (DGD stays ambient only)
+    (16, 1, 2, 'ARP-SAUS-06',  N'Chilled sausages 6 kg',        N'Chiller', N'Meat',      'CAR',   6.0,  80, 0.0120, 0),
+    (17, 2, 2, 'BFH-SALM-10',  N'Fresh salmon fillet 10 kg',    N'Chiller', N'Seafood',   'CAR',  10.0,  50, 0.0200, 0),
+    (18, 4, 2, 'VLD-UHT-12',   N'UHT milk 12 x 1 L',            N'Ambient', N'Dairy',     'CASE', 12.5,  60, 0.0150, 0),
+    (19, 5, 1, 'GCB-RUSK-10',  N'Rusk biscuits 10 kg',          N'Ambient', N'Bakery',    'BOX',  10.0,  60, 0.0300, 0),
+    (20, 6, 2, 'LFP-PEAS-10',  N'Frozen peas 10 kg',            N'Frozen',  N'Produce',   'CAR',  10.0,  60, 0.0180, 0),
+    (21, 8, 1, 'MBC-CBRW-12',  N'Cold brew coffee 12 x 250 ml', N'Chiller', N'Beverage',  'CASE',  3.5, 150, 0.0050, 0),
+    (22, 9, 1, 'TBS-CHIP-01',  N'Potato chips 1 kg',            N'Ambient', N'Snacks',    'PAC',   1.0, 200, 0.0040, 0);
 UPDATE c SET SkuCount = (SELECT COUNT(*) FROM #sku k WHERE k.ClientNo = c.ClientNo) FROM #client c;
 
 -- Occupancy = share of time a bin holds a pallet; StayMin/Max = days a pallet stays.
@@ -96,17 +106,19 @@ INSERT #chamber VALUES
     ('M1', 'MEZZANINE', 'Frozen',  0.45, 10, 40);
 
 -- Which clients a chamber holds, and how much (weights; turned into ranges 0..1 below).
+-- Each client gets at least one of the 8 blocks of every chamber it is listed in
+-- (04-07 and M1 use block counts as weights).
 DROP TABLE IF EXISTS #cc;
 CREATE TABLE #cc (Chamber varchar(2) NOT NULL, ClientNo int NOT NULL, W decimal(9, 4) NOT NULL, Lo decimal(9, 6) NULL, Hi decimal(9, 6) NULL);
 INSERT #cc (Chamber, ClientNo, W) VALUES
     ('01', 1, 70), ('01', 5, 20), ('01', 3, 10),
     ('02', 1, 55), ('02', 2, 35), ('02', 5, 10),
     ('03', 2, 50), ('03', 1, 25), ('03', 3, 25),
-    ('04', 3, 50), ('04', 5, 30), ('04', 2, 20),
-    ('05', 4, 65), ('05', 6, 35),
-    ('06', 6, 55), ('06', 4, 45),
-    ('07', 7, 60), ('07', 8, 40),
-    ('M1', 9, 85), ('M1', 5, 15);
+    ('04', 3, 3), ('04', 5, 2), ('04', 6, 2), ('04', 2, 1),
+    ('05', 4, 4), ('05', 1, 2), ('05', 6, 1), ('05', 2, 1),
+    ('06', 6, 4), ('06', 4, 2), ('06', 8, 1), ('06', 1, 1),
+    ('07', 7, 3), ('07', 8, 2), ('07', 4, 1), ('07', 5, 1), ('07', 9, 1),
+    ('M1', 9, 5), ('M1', 5, 2), ('M1', 3, 1);
 WITH r AS (
     SELECT Chamber, ClientNo,
            CAST(SUM(W) OVER (PARTITION BY Chamber ORDER BY W DESC, ClientNo ROWS UNBOUNDED PRECEDING)
@@ -115,6 +127,17 @@ WITH r AS (
 UPDATE cc SET Hi = r.Hi FROM #cc cc JOIN r ON r.Chamber = cc.Chamber AND r.ClientNo = cc.ClientNo;
 WITH r AS (SELECT Chamber, ClientNo, LAG(Hi, 1, 0) OVER (PARTITION BY Chamber ORDER BY Hi) AS Lo FROM #cc)
 UPDATE cc SET Lo = r.Lo FROM #cc cc JOIN r ON r.Chamber = cc.Chamber AND r.ClientNo = cc.ClientNo;
+
+-- Products a client can put in a chamber of each temperature: those of the same category (the
+-- mezzanine counts as frozen); a client with none in that class falls back to all its products.
+DROP TABLE IF EXISTS #skuenv;
+SELECT e.Env, k.ClientNo, k.SkuNo,
+       ROW_NUMBER() OVER (PARTITION BY e.Env, k.ClientNo ORDER BY k.Idx) - 1 AS EIdx,
+       COUNT(*) OVER (PARTITION BY e.Env, k.ClientNo) AS ECnt
+INTO #skuenv
+FROM (SELECT DISTINCT Env FROM #chamber) e
+JOIN #sku k ON k.Category = e.Env
+            OR NOT EXISTS (SELECT 1 FROM #sku m WHERE m.ClientNo = k.ClientNo AND m.Category = e.Env);
 
 /* ================= bins ================= */
 DROP TABLE IF EXISTS #bin;
@@ -214,7 +237,9 @@ CROSS APPLY (SELECT
 OUTER APPLY (SELECT TOP (1) cc.ClientNo FROM #cc cc WHERE cc.Chamber = b.Chamber AND r.r2 >= cc.Lo AND r.r2 < cc.Hi) alt
 CROSS APPLY (SELECT CASE WHEN r.r1 < 0.9 THEN bl.ClientNo ELSE alt.ClientNo END AS ClientNo) pick
 JOIN #client cl ON cl.ClientNo = pick.ClientNo
-JOIN #sku k ON k.ClientNo = cl.ClientNo AND k.Idx = CAST(FLOOR(r.r3 * cl.SkuCount) AS int)
+-- one of the client's products that matches the chamber's temperature
+JOIN #skuenv se ON se.Env = b.Env AND se.ClientNo = cl.ClientNo AND se.EIdx = CAST(FLOOR(r.r3 * se.ECnt) AS int)
+JOIN #sku k ON k.SkuNo = se.SkuNo
 -- 80% full pallets, 20% partial (30-90%).
 CROSS APPLY (SELECT CASE WHEN r.r4 >= 0.2 THEN k.UnitsPerPallet ELSE CEILING(k.UnitsPerPallet * (0.3 + 0.6 * r.r5)) END AS Qty) q
 CROSS APPLY (SELECT CASE
@@ -305,7 +330,7 @@ CROSS APPLY (SELECT CAST(CASE WHEN p.Serial = 1 THEN
 
 /* ================= bookings, PO lines and GR rows for pallets received inside the range ================= */
 -- A client's trucks of one day: the 4 biggest clients split the day over 2 mixed bookings,
--- the other 2-product clients book each product on its own, the rest book once a day.
+-- the other clients book each product on its own (one booking a day for a one-product client).
 DROP TABLE IF EXISTS #palgr;
 SELECT p.*, x.BookingSeq,
        CAST(CONCAT('BK', CONVERT(char(6), p.ArrDate, 12), '-', RIGHT(CONCAT('0', p.ClientNo), 2), '-', x.BookingSeq) AS varchar(30)) AS BookingNumber
@@ -354,14 +379,17 @@ CROSS APPLY (SELECT HASHBYTES('MD5', CONCAT(@Seed, '|line|', g.BookingNumber, '|
 CROSS APPLY (SELECT ABS(CAST(SUBSTRING(hx.h, 1, 4) AS int) % 1000000) / 1000000.0 AS rl1,
                     ABS(CAST(SUBSTRING(hx.h, 5, 4) AS int) % 1000000) / 1000000.0 AS rl2) r;
 
--- Not received: some single-product bookings also asked for the client's other product, which never came
+-- Not received: some bookings also asked for another product of the client, which never came
 -- (about 1.5% of all lines, as in the production copy).
+-- At most one such product per booking: the first one the booking did not receive.
 INSERT #poline (BookingNumber, SkuNo, Q, Pallets, MinExp, POQty, LineKind, JobStatus)
 SELECT bk.BookingNumber, k.SkuNo, 0, 0, NULL, k.UnitsPerPallet * 2, 'NOT_RECEIVED', 'Completed'
 FROM #booking bk
-JOIN #sku k ON k.ClientNo = bk.ClientNo
-WHERE bk.NotReceivedDraw < 0.10
-  AND NOT EXISTS (SELECT 1 FROM #poline pl WHERE pl.BookingNumber = bk.BookingNumber AND pl.SkuNo = k.SkuNo);
+CROSS APPLY (SELECT TOP (1) m.SkuNo, m.UnitsPerPallet FROM #sku m
+             WHERE m.ClientNo = bk.ClientNo
+               AND NOT EXISTS (SELECT 1 FROM #poline pl WHERE pl.BookingNumber = bk.BookingNumber AND pl.SkuNo = m.SkuNo)
+             ORDER BY m.Idx) k
+WHERE bk.NotReceivedDraw < 0.04;
 
 -- Not yet received: bookings for the last day whose truck has not been scanned (PO only, job still open).
 INSERT #booking (BookingNumber, ClientNo, ArrDate, JobNumber, InboundType, BookingDate, ScanMinute, GrnDelayMinutes, CreatedDaysBefore, PoNumber, NotReceivedDraw)

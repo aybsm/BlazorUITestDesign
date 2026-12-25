@@ -7,4 +7,7 @@ public interface IInventoryRepository
 {
     /// <summary>Runs the dashboard procedure (Inventory:Procedure) once and returns its result sets.</summary>
     Task<InventoryDashboard> GetDashboardAsync(InventoryDashboardQuery query, CancellationToken ct);
+
+    /// <summary>Runs Inv.USP_INBOUND_FLOW once (made-up data only) and returns its result sets.</summary>
+    Task<InboundFlow> GetInboundFlowAsync(InboundFlowQuery query, CancellationToken ct);
 }

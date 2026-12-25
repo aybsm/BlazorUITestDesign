@@ -45,4 +45,33 @@ public sealed class InventoryRepository(IDbConnectionFactory db, IOptions<Invent
             procedure, query.Date, query.Chamber ?? "-", query.Days, data.DbMilliseconds);
         return data;
     }
+
+    // The inbound flow exists for the made-up data only (bookings and GR in schema Inb).
+    private const string InboundFlowProcedure = "Inv.USP_INBOUND_FLOW";
+
+    public async Task<InboundFlow> GetInboundFlowAsync(InboundFlowQuery query, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        await using var conn = await db.OpenAsync(ct);
+        var cmd = new CommandDefinition(
+            InboundFlowProcedure,
+            new { query.Date, query.Days },
+            commandType: CommandType.StoredProcedure,
+            commandTimeout: 60,
+            cancellationToken: ct);
+
+        await using var grid = await conn.QueryMultipleAsync(cmd);
+        var data = new InboundFlow
+        {
+            Summary = await grid.ReadSingleAsync<InboundFlowSummary>(),
+            Links = (await grid.ReadAsync<InboundFlowLink>()).AsList(),
+            ByClient = (await grid.ReadAsync<InboundFlowClient>()).AsList(),
+        };
+        data.DbMilliseconds = (int)sw.ElapsedMilliseconds;
+        data.LoadedAtUtc = DateTime.UtcNow;
+
+        log.LogInformation("{Procedure} {Date:yyyy-MM-dd} days={Days}: {Ms} ms",
+            InboundFlowProcedure, query.Date, query.Days, data.DbMilliseconds);
+        return data;
+    }
 }

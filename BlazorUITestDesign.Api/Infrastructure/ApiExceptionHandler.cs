@@ -18,7 +18,8 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
             DatabaseNotConfiguredException e => (StatusCodes.Status503ServiceUnavailable, e.Message),
             // Request binding failed (no or broken JSON body, date=abc, ...). Development throws it; Production answers 400 itself.
             BadHttpRequestException e => (e.StatusCode, e.Message),
-            SqlException { Number: 50003 } => (StatusCodes.Status404NotFound, "There is no SOH snapshot for that date."),
+            // 50003 = nothing for that date or period; the procedure's own text, without the parameter name.
+            SqlException { Number: 50003 } e => (StatusCodes.Status404NotFound, e.Message.Replace("@Date", "that date")),
             SqlException { Number: >= 50001 and <= 50099 } e => (StatusCodes.Status400BadRequest, e.Message),
             SqlException => (StatusCodes.Status503ServiceUnavailable, "The database call failed. See the API log."),
             OperationCanceledException when ct.IsCancellationRequested => (499, "The request was cancelled."),

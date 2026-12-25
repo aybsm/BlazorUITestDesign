@@ -10,7 +10,7 @@ namespace BlazorUITestDesign.Radzen.Services;
 /// </summary>
 public sealed class InventoryApiClient(HttpClient http, DateTime firstDate, DateTime? lastDate = null)
 {
-    private readonly Dictionary<string, InventoryDashboard> answers = new();
+    private readonly Dictionary<string, object> answers = new();
 
     /// <summary>First snapshot date in the database (InventoryApi:FirstDate).</summary>
     public DateTime FirstDate { get; } = firstDate.Date;
@@ -28,16 +28,22 @@ public sealed class InventoryApiClient(HttpClient http, DateTime firstDate, Date
 
     public bool IsLoaded(DateTime date, string? chamber = null, int days = 30) => answers.ContainsKey(Url(date, chamber, days));
 
-    public async Task<InventoryDashboard> GetDashboardAsync(DateTime date, string? chamber = null, int days = 30, bool refresh = false)
+    public Task<InventoryDashboard> GetDashboardAsync(DateTime date, string? chamber = null, int days = 30, bool refresh = false) =>
+        GetAsync<InventoryDashboard>(Url(date, chamber, days), refresh);
+
+    /// <summary>Inbound flow in kg for the booking dates date - days + 1 .. date (made-up data only).</summary>
+    public Task<InboundFlow> GetInboundFlowAsync(DateTime date, int days = 7, bool refresh = false) =>
+        GetAsync<InboundFlow>($"api/v1/inventory/inbound-flow?date={date:yyyy-MM-dd}&days={days}", refresh);
+
+    private async Task<T> GetAsync<T>(string url, bool refresh) where T : class
     {
-        var url = Url(date, chamber, days);
-        if (!refresh && answers.TryGetValue(url, out var hit)) return hit;
+        if (!refresh && answers.TryGetValue(url, out var hit) && hit is T known) return known;
 
         using var res = await http.GetAsync(refresh ? url + "&refresh=true" : url);
         if (!res.IsSuccessStatusCode)
             throw new InvalidOperationException(await ProblemText(res));
 
-        var data = await res.Content.ReadFromJsonAsync<InventoryDashboard>()
+        var data = await res.Content.ReadFromJsonAsync<T>()
                    ?? throw new InvalidOperationException("The API returned an empty answer.");
         answers[url] = data;
         return data;

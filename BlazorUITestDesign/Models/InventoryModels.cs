@@ -4,7 +4,7 @@ namespace BlazorUITestDesign.Models;
 // Property names match the SP's column names, so Dapper maps them by name.
 // Result set 8 (weight issues per product) is not used: the dashboard stays at pallet level.
 
-public sealed class InventoryDashboard
+public sealed class InventoryDashboard : IApiLoadInfo
 {
     public InventorySummary Summary { get; set; } = new();
     public List<ChamberOccupancy> ByChamber { get; set; } = [];
