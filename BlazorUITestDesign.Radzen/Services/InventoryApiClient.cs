@@ -8,18 +8,18 @@ namespace BlazorUITestDesign.Radzen.Services;
 /// Calls BlazorUITestDesign.Api. Scoped = one per browser tab in WebAssembly, so the answers kept here
 /// let the inventory pages share one load (the procedure takes about 30 s on the first call of a date).
 /// </summary>
-public sealed class InventoryApiClient(HttpClient http, DateTime firstDate)
+public sealed class InventoryApiClient(HttpClient http, DateTime firstDate, DateTime? lastDate = null)
 {
     private readonly Dictionary<string, InventoryDashboard> answers = new();
 
-    /// <summary>First snapshot date in the database.</summary>
+    /// <summary>First snapshot date in the database (InventoryApi:FirstDate).</summary>
     public DateTime FirstDate { get; } = firstDate.Date;
 
-    /// <summary>Latest complete snapshot: yesterday (the SOH is counted after 00:00).</summary>
-    public DateTime LastDate => DateTime.Today.AddDays(-1);
+    /// <summary>Latest snapshot in the database (InventoryApi:LastDate); without it, yesterday (the SOH is counted after 00:00).</summary>
+    public DateTime LastDate { get; } = (lastDate ?? DateTime.Today.AddDays(-1)).Date;
 
-    /// <summary>The date picked on any inventory page; the other pages open on the same date.</summary>
-    public DateTime SelectedDate { get; set; } = DateTime.Today.AddDays(-1);
+    /// <summary>The date picked on any inventory page; the other pages open on the same date. Starts at LastDate.</summary>
+    public DateTime SelectedDate { get; set; } = (lastDate ?? DateTime.Today.AddDays(-1)).Date;
 
     public string? SelectedChamber { get; set; }
 

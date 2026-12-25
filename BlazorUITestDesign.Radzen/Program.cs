@@ -17,7 +17,9 @@ builder.Services.AddScoped<ShippingFlowService>();
 // Inventory pages read BlazorUITestDesign.Api (wwwroot/appsettings.json: InventoryApi:BaseUrl). The first call of
 // a date runs the procedure (about 30 s), so the timeout is generous.
 var inventoryApi = builder.Configuration["InventoryApi:BaseUrl"] ?? "http://localhost:5340/";
+// The snapshot dates in the database, fixed in config: the pages open on LastDate. No LastDate = yesterday.
 var inventoryFirstDate = DateTime.TryParse(builder.Configuration["InventoryApi:FirstDate"], out var firstDate) ? firstDate : new DateTime(2026, 12, 1);
+DateTime? inventoryLastDate = DateTime.TryParse(builder.Configuration["InventoryApi:LastDate"], out var lastDate) ? lastDate : null;
 
 // Sign-in: the API issues a JWT; JwtAuthStateProvider keeps it and tells [Authorize] pages who is signed in.
 builder.Services.AddAuthorizationCore();
@@ -33,7 +35,8 @@ builder.Services.AddScoped(sp => new InventoryApiClient(
         BaseAddress = new Uri(inventoryApi),
         Timeout = TimeSpan.FromMinutes(3),
     },
-    inventoryFirstDate));
+    inventoryFirstDate,
+    inventoryLastDate));
 builder.Services.AddRadzenComponents();
 // Keeps the picked theme across visits; index.html reads the same cookie name to preload the theme's CSS.
 builder.Services.AddRadzenCookieThemeService(options =>
